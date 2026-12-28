@@ -94,6 +94,12 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ env.RELEASE_TAG }}
         run: |
+          $headers = @{
+            Authorization = "Bearer $env:GH_TOKEN"
+            Accept = "application/vnd.github+json"
+            "User-Agent" = "magic-resume-release"
+          }
+          $release = Invoke-RestMethod -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/releases/tags/$TAG" -Headers $headers -TimeoutSec 60
           $assets = @(
             (Get-ChildItem release -Filter "Magic-Resume-Setup-*-x64.exe" |
               Where-Object { $_.Name -notlike "*__uninstaller*" } |
@@ -107,4 +113,24 @@ jobs:
           foreach ($asset in $assets) {
             if (-not $asset -or -not (Test-Path $asset)) { throw "Missing release asset: $asset" }
           }
-          gh release upload $TAG $assets --repo "$env:GITHUB_REPOSITORY" --clobber
+          $assetNames = $assets | ForEach-Object { Split-Path $_ -Leaf }
+          foreach ($existing in $release.assets) {
+            if ($existing.name -in $assetNames) {
+              Write-Host "Replacing existing asset $($existing.name)..."
+              Invoke-RestMethod -Method Delete -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/releases/assets/$($existing.id)" -Headers $headers -TimeoutSec 60
+            }
+          }
+          foreach ($asset in $assets) {
+            $name = Split-Path $asset -Leaf
+            Write-Host "Uploading $name to release $($release.id)..."
+            $uri = "https://uploads.github.com/repos/$($env:GITHUB_REPOSITORY)/releases/$($release.id)/assets?name=$([uri]::EscapeDataString($name))"
+            $response = curl.exe -sS --fail-with-body --retry 3 --retry-all-errors -X POST `
+              -H "Authorization: Bearer $env:GH_TOKEN" `
+              -H "Accept: application/vnd.github+json" `
+              -H "Content-Type: application/octet-stream" `
+              --data-binary "@$asset" $uri
+            if ($LASTEXITCODE -ne 0) { throw "Upload failed for $name : $response" }
+            $uploaded = $response | ConvertFrom-Json
+            if ($uploaded.state -ne "uploaded") { throw "Upload incomplete for $name : $($uploaded.state)" }
+            Write-Host "Uploaded $($uploaded.name) ($($uploaded.size) bytes)"
+          }
