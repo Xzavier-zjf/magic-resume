@@ -27,8 +27,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ inputs.tag || github.ref_name }}
         run: |
-          if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" --title "Magic Resume $TAG" --generate-notes
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "Magic Resume $TAG" --generate-notes
           fi
 
   windows:
@@ -107,4 +107,4 @@ jobs:
           foreach ($asset in $assets) {
             if (-not $asset -or -not (Test-Path $asset)) { throw "Missing release asset: $asset" }
           }
-          gh release upload $TAG $assets --clobber
+          gh release upload $TAG $assets --repo "$env:GITHUB_REPOSITORY" --clobber
