@@ -99,7 +99,7 @@ jobs:
             Accept = "application/vnd.github+json"
             "User-Agent" = "magic-resume-release"
           }
-          $release = Invoke-RestMethod -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/releases/tags/$TAG" -Headers $headers -TimeoutSec 60
+          $release = Invoke-RestMethod -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/releases/tags/$env:TAG" -Headers $headers -TimeoutSec 60
           $assets = @(
             (Get-ChildItem release -Filter "Magic-Resume-Setup-*-x64.exe" |
               Where-Object { $_.Name -notlike "*__uninstaller*" } |
