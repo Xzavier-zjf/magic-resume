@@ -1,0 +1,22 @@
+{
+  "name": "@local/magic-resume-mcp",
+  "version": "2.1.1",
+  "private": true,
+  "type": "module",
+  "description": "Connect the local Magic Resume workspace to DeepSeek Harness.",
+  "exports": {
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}

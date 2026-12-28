@@ -1,0 +1,11 @@
+- insert:
+    - id: magic-resume-mcp
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: magic-resume
+        transport: stdio
+        command: node
+        args:
+          - D:/zzz/magic-resume-mcp/magic-resume-mcp.mjs
+        startupTimeoutMs: 30000
+        failOnStartupError: true

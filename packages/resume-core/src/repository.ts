@@ -1,6 +1,6 @@
 import { promises as fs, watch as watchFs, type FSWatcher } from "node:fs";
-import { homedir } from "node:os";
 import { join, resolve, sep } from "node:path";
+import { resolveDataDir } from "./dataDir";
 import { generateResumeMarkdown } from "./markdown";
 import { CURRENT_SCHEMA_VERSION, ResumeDataSchema } from "./schema";
 import type { ResumeData } from "./types";
@@ -50,25 +50,6 @@ export interface ResumeRepositoryOptions {
   lockStaleMs?: number;
   now?: () => Date;
 }
-
-export const resolveDataDir = (
-  override?: string,
-  env: NodeJS.ProcessEnv = process.env,
-  platform: NodeJS.Platform = process.platform
-) => {
-  const explicit = override || env.MAGIC_RESUME_DATA_DIR;
-  if (explicit && explicit.trim()) return resolve(explicit.trim());
-
-  if (platform === "win32") {
-    const appData = env.APPDATA || join(homedir(), "AppData", "Roaming");
-    return join(appData, "MagicResume", "data");
-  }
-  if (platform === "darwin") {
-    return join(homedir(), "Library", "Application Support", "MagicResume", "data");
-  }
-  const configRoot = env.XDG_CONFIG_HOME || join(homedir(), ".config");
-  return join(configRoot, "magic-resume", "data");
-};
 
 export const assertSafeResumeId = (id: string) => {
   if (typeof id !== "string" || !SAFE_ID.test(id)) {

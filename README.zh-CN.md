@@ -73,7 +73,7 @@ pnpm dev
 - 安装、本地存储、备份、冲突保护、网页数据迁移和未签名说明见 [Windows 桌面版指南](./docs/desktop.md)。
 - Claude Desktop、Codex、Cursor、VS Code 的配置示例和工具说明见 [MCP 指南](./docs/mcp.md)。
 
-桌面版把每份简历保存为 `%APPDATA%\MagicResume\data\resumes` 下的 JSON 文件，MCP 与桌面版共用该目录；MCP 的写作由你连接的 Agent 完成，不需要再配置模型 Key。网页版仍使用浏览器本地存储，**不会自动与桌面版同步**：请在网页导出 JSON，再导入桌面版。
+桌面版默认把每份简历保存为 `%APPDATA%\MagicResume\data\resumes` 下的 JSON 文件，也可以在 **设置 → Agent / MCP 连接 → 更改目录** 选择自定义目录。MCP 会自动读取同一份目录偏好；除非你明确要用 `MAGIC_RESUME_DATA_DIR` 固定一个隔离目录，否则不要在 Agent 配置里设置它。MCP 的写作由你连接的 Agent 完成，不需要再配置模型 Key。网页版仍使用浏览器本地存储，**不会自动与桌面版同步**：请在网页导出 JSON，再导入桌面版。
 
 本地构建与测试：
 

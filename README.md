@@ -73,7 +73,7 @@ This fork also ships a local-first Windows desktop app and a stdio MCP server th
 - Read [Windows desktop guide](./docs/desktop.md) for installation, local storage, backups, conflict handling, browser-data migration and unsigned-build notes.
 - Read [MCP guide](./docs/mcp.md) for Claude Desktop, Codex, Cursor and VS Code configuration and the available tools.
 
-The desktop app stores resumes as JSON files in `%APPDATA%\MagicResume\data`; MCP and the desktop app share that folder. The web editor keeps its existing browser-local storage. Automatic browser↔desktop sync is not included — export JSON from the browser and import it into the desktop app.
+The desktop app stores resumes as JSON files in `%APPDATA%\MagicResume\data` by default; you can choose another folder under **Settings → Agent / MCP 连接 → 更改目录**. MCP reads the same saved directory preference, so leave `MAGIC_RESUME_DATA_DIR` unset unless you intentionally want to pin an isolated directory. The web editor keeps its existing browser-local storage. Automatic browser↔desktop sync is not included — export JSON from the browser and import it into the desktop app.
 
 Build and test locally:
 

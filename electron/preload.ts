@@ -10,6 +10,8 @@ const api: MagicResumeDesktopApi = {
   listResumes: () => ipcRenderer.invoke("magic:list-resumes"),
   saveResume: (input) => ipcRenderer.invoke("magic:save-resume", input),
   deleteResume: (id) => ipcRenderer.invoke("magic:delete-resume", id),
+  changeDataDir: (options) =>
+    ipcRenderer.invoke("magic:change-data-dir", options ?? {}),
   onResumesChanged: (listener) => {
     const wrapped = (_event: Electron.IpcRendererEvent, payload: DesktopRepositoryEvent) => {
       listener(payload);

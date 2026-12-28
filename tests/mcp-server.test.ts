@@ -4,7 +4,11 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
-import { ResumeRepository, createBlankResume } from "@magic-resume/core";
+import {
+  ResumeRepository,
+  createBlankResume,
+  writeDataDirPreference
+} from "@magic-resume/core";
 
 let dataDir: string;
 let client: Client;
@@ -59,6 +63,38 @@ describe("Magic Resume MCP over stdio", () => {
     const listed = await call("list_resumes");
     expect(listed.resumes).toEqual([]);
     expect(listed.dataDir).toBe(resolve(dataDir));
+  });
+
+  it("follows the desktop directory preference when no environment override is set", async () => {
+    const appData = join(dataDir, "appdata");
+    const customDataDir = join(dataDir, "custom resumes", "中文目录");
+    writeDataDirPreference(customDataDir, { APPDATA: appData }, "win32");
+    const {
+      MAGIC_RESUME_DATA_DIR: _ignoredDataDir,
+      ...parentEnv
+    } = process.env as Record<string, string>;
+    void _ignoredDataDir;
+    const childEnv = { ...parentEnv, APPDATA: appData };
+    const preferenceTransport = new StdioClientTransport({
+      command: process.execPath,
+      args: [resolve("packages/mcp-server/dist/index.mjs")],
+      env: childEnv,
+      stderr: "pipe"
+    });
+    const preferenceClient = new Client({
+      name: "magic-resume-preference-test",
+      version: "1.0.0"
+    });
+    try {
+      await preferenceClient.connect(preferenceTransport);
+      const result = await preferenceClient.callTool({
+        name: "list_resumes",
+        arguments: {}
+      });
+      expect(payload(result).dataDir).toBe(resolve(customDataDir));
+    } finally {
+      await preferenceClient.close().catch(() => undefined);
+    }
   });
 
   it("lets an Agent create, read, update, validate and export a resume", async () => {

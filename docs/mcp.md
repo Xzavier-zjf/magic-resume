@@ -14,7 +14,7 @@ The desktop editor itself does not require a separately installed Node.js. Only 
 
 ## Quick start
 
-1. Install and open **Magic Resume** once. It creates the shared resume data directory, by default:
+1. Install and open **Magic Resume** once. It creates the shared resume data directory. The default is:
 
    ```text
    %APPDATA%\MagicResume\data
@@ -29,7 +29,7 @@ The desktop editor itself does not require a separately installed Node.js. Only 
      exports\...
    ```
 
-   Set `MAGIC_RESUME_DATA_DIR` to use another directory. The desktop app and MCP process must point at the same directory.
+   You can change the directory in the desktop app under **Settings → Agent / MCP 连接 → 更改目录**. The choice is stored in `%APPDATA%\MagicResume\config.json`, and the MCP server follows it automatically. Leave `MAGIC_RESUME_DATA_DIR` unset in agent configurations so the shared preference keeps working after a directory change. Set it only when you deliberately need to pin an isolated data directory for a specific process; it takes precedence over both the UI preference and the default.
 
 2. In the desktop app open **Settings → Agent / MCP 连接** and use **复制配置**.
 3. Add the configuration to your Agent (examples below), restart/refresh the Agent, and allow the `magic-resume` tools when prompted.
@@ -37,7 +37,7 @@ The desktop editor itself does not require a separately installed Node.js. Only 
 
    > 先用 list_templates 看模板，然后根据我下面提供的信息创建一份中文简历，并逐项写入。不要编造公司、时间或数据。写完后调用 validate_resume，把需要我补充的内容列出来。
 
-5. The desktop app watches the data directory. A resume created or updated by the Agent appears there automatically; if you have unsaved edits to the same resume, your edits are preserved as a **conflict copy** instead of being overwritten.
+5. The desktop app watches the data directory. A resume created or updated by the Agent appears there automatically; if you have unsaved edits to the same resume, your edits are preserved as a **conflict copy** instead of being overwritten. Changing the data directory restarts the desktop app; restart the Agent too so its MCP process re-reads the preference.
 
 The settings card produces this generic JSON (the actual installed path is filled in for you):
 
@@ -46,10 +46,7 @@ The settings card produces this generic JSON (the actual installed path is fille
   "mcpServers": {
     "magic-resume": {
       "command": "node",
-      "args": ["C:\\Users\\<you>\\AppData\\Local\\Programs\\Magic Resume\\resources\\mcp\\magic-resume-mcp.mjs"],
-      "env": {
-        "MAGIC_RESUME_DATA_DIR": "C:\\Users\\<you>\\AppData\\Roaming\\MagicResume\\data"
-      }
+      "args": ["C:\\Users\\<you>\\AppData\\Local\\Programs\\Magic Resume\\resources\\mcp\\magic-resume-mcp.mjs"]
     }
   }
 }
@@ -57,7 +54,9 @@ The settings card produces this generic JSON (the actual installed path is fille
 
 ## Client configuration
 
-The key is always the installed **MCP entry path** and optionally the **data directory** from the settings card. Replace the paths in these examples with the values shown there. JSON on Windows requires double backslashes; forward slashes also work in these paths.
+The key is the installed **MCP entry path** from the settings card. Replace the path in these examples with the value shown there. JSON on Windows requires double backslashes; forward slashes also work in these paths.
+
+Omit `MAGIC_RESUME_DATA_DIR` from the client configuration unless the environment variable is intentionally used to pin an isolated test directory. The MCP server otherwise reads the same data-directory preference as the desktop app. Existing configurations that hardcoded `MAGIC_RESUME_DATA_DIR` should remove that entry to follow later directory changes made in the desktop app. Restart the Agent after changing the directory in the desktop app.
 
 ### Claude Desktop
 
@@ -68,8 +67,7 @@ Edit `%APPDATA%\Claude\claude_desktop_config.json` (merge with existing servers)
   "mcpServers": {
     "magic-resume": {
       "command": "node",
-      "args": ["<MCP 入口文件绝对路径>"],
-      "env": { "MAGIC_RESUME_DATA_DIR": "<数据目录绝对路径>" }
+      "args": ["<MCP 入口文件绝对路径>"]
     }
   }
 }
@@ -85,10 +83,9 @@ Add this to `%USERPROFILE%\.codex\config.toml` (or the corresponding Codex IDE c
 [mcp_servers.magic-resume]
 command = "node"
 args = ["<MCP 入口文件绝对路径>"]
-env = { MAGIC_RESUME_DATA_DIR = "<数据目录绝对路径>" }
 ```
 
-Use forward slashes in TOML paths, for example `"C:/Users/you/AppData/Roaming/MagicResume/data"`, to avoid escape sequences.
+Use forward slashes in TOML paths, for example `"C:/Users/you/AppData/Local/Programs/Magic Resume/resources/mcp/magic-resume-mcp.mjs"`, to avoid escape sequences.
 
 ### Cursor
 
@@ -104,8 +101,7 @@ Add to `.vscode/mcp.json`:
     "magic-resume": {
       "type": "stdio",
       "command": "node",
-      "args": ["<MCP 入口文件绝对路径>"],
-      "env": { "MAGIC_RESUME_DATA_DIR": "<数据目录绝对路径>" }
+      "args": ["<MCP 入口文件绝对路径>"]
     }
   }
 }
@@ -148,6 +144,16 @@ Tool failures set `isError: true` and return JSON with `error.code`, `error.mess
 - The Agent receives only tools, not arbitrary filesystem access. IDs are validated and every path stays under the chosen data directory.
 - Resume processing is local. The prompts and content are sent to whichever Agent/model you connected; review your Agent's data policy and only provide information you are comfortable sharing with it.
 - Treat resume data as personal information: do not put API keys in resume fields and do not commit `%APPDATA%\MagicResume`.
+
+## Directory precedence
+
+The repository resolves its data directory in this order:
+
+1. An explicit `--data-dir` argument or `MAGIC_RESUME_DATA_DIR` environment variable.
+2. A custom directory selected in the desktop app, stored in `%APPDATA%\MagicResume\config.json`.
+3. The default `%APPDATA%\MagicResume\data`.
+
+The desktop app moves resumes, backups and exports when switching to a folder without resume data, verifies the copies and only then removes the old copies. If the chosen folder already contains resumes, it switches to that existing data without merging or deleting the current folder. The app asks for confirmation before either action.
 
 ## Development
 

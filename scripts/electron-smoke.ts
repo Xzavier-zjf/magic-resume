@@ -1,10 +1,11 @@
 import { _electron as electron, type ElectronApplication, type Page } from "playwright";
-import { access, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { access, mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import {
   ResumeRepository,
-  createBlankResume
+  createBlankResume,
+  writeDataDirPreference
 } from "@magic-resume/core";
 
 const waitFor = async <T>(
@@ -30,18 +31,24 @@ const waitFor = async <T>(
   );
 };
 
-const dataDir = await mkdtemp(join(tmpdir(), "magic-resume-desktop-"));
+const tempRoot = await mkdtemp(join(tmpdir(), "magic-resume-desktop-"));
+const appData = join(tempRoot, "appdata");
+await mkdir(appData, { recursive: true });
+const dataDir = join(tempRoot, "custom resume data", "中文目录");
+writeDataDirPreference(dataDir, { APPDATA: appData }, "win32");
 const repository = new ResumeRepository({ dataDir });
 let app: ElectronApplication | undefined;
 let page: Page | undefined;
 const launchEnv = {
-  ...process.env,
-  MAGIC_RESUME_DATA_DIR: dataDir,
+  ...(process.env as Record<string, string>),
+  APPDATA: appData,
+  MAGIC_RESUME_USER_DATA_DIR: join(tempRoot, "electron-user-data"),
   ELECTRON_DISABLE_SECURITY_WARNINGS: "true"
-} as Record<string, string>;
+};
 // Some agent/IDE shells set this globally; Electron would then behave like
 // plain Node and never create a window.
 delete launchEnv.ELECTRON_RUN_AS_NODE;
+delete launchEnv.MAGIC_RESUME_DATA_DIR;
 const packagedExecutable = process.env.MAGIC_RESUME_SMOKE_EXECUTABLE;
 const launchOptions = {
   args: packagedExecutable ? [] : ["."],
@@ -75,6 +82,13 @@ try {
   );
   await access(runtimeInfo.mcpEntryPath);
   console.log("Bundled MCP entry accessible:", runtimeInfo.mcpEntryPath);
+  if (resolve(runtimeInfo.dataDir) !== resolve(dataDir)) {
+    throw new Error(`Desktop did not follow the saved data directory: ${runtimeInfo.dataDir}`);
+  }
+  if (!runtimeInfo.isCustomDataDir || runtimeInfo.dataDirLocked) {
+    throw new Error("Desktop did not report the custom unlocked data directory.");
+  }
+  console.log("Saved data directory preference applied:", runtimeInfo.dataDir);
 
   const external = await repository.create(
     createBlankResume({
@@ -115,6 +129,8 @@ try {
     waitUntil: "domcontentloaded"
   });
   await page.getByText("Agent / MCP 连接", { exact: true }).waitFor({ timeout: 20_000 });
+  await page.getByRole("button", { name: "更改目录" }).waitFor({ timeout: 10_000 });
+  await page.getByRole("button", { name: "恢复默认目录" }).waitFor({ timeout: 10_000 });
   console.log("MCP settings card rendered.");
 
   const storedFiles = await readdir(repository.resumesDir);
@@ -153,5 +169,5 @@ try {
   console.log("ELECTRON SMOKE PASSED");
 } finally {
   await app?.close().catch(() => undefined);
-  await rm(dataDir, { recursive: true, force: true }).catch(() => undefined);
+  await rm(tempRoot, { recursive: true, force: true }).catch(() => undefined);
 }

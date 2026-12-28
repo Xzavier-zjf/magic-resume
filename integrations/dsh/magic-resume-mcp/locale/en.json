@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Magic Resume workspace",
+    "description": "Connect the local Magic Resume MCP server so the agent can list, create, update, validate and export resumes on this computer. It uses the data directory currently selected in the Magic Resume desktop app, does not call a model and does not expose profile or certificate images. Restart DSH after changing the desktop data directory."
+  }
+}

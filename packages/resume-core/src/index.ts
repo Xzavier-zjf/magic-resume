@@ -9,3 +9,4 @@ export * from "./factory";
 export * from "./validation";
 export * from "./repository";
 export * from "./errors";
+export * from "./dataDir";

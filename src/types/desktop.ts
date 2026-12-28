@@ -8,6 +8,10 @@ export interface DesktopRepositoryIssue {
 
 export interface DesktopRuntimeInfo {
   dataDir: string;
+  defaultDataDir: string;
+  configPath: string;
+  isCustomDataDir: boolean;
+  dataDirLocked: boolean;
   mcpEntryPath: string;
   version: string;
   platform: string;
@@ -36,6 +40,14 @@ export interface DesktopDeleteResult {
   error?: { code: string; message: string };
 }
 
+export interface DesktopChangeDataDirResult {
+  ok: boolean;
+  canceled?: boolean;
+  dataDir?: string;
+  migrated?: boolean;
+  error?: { code: string; message: string };
+}
+
 export interface DesktopRepositoryEvent {
   type: "change" | "delete" | "error";
   id?: string;
@@ -56,6 +68,9 @@ export interface MagicResumeDesktopApi {
     expectedRevision?: number;
   }): Promise<DesktopSaveResult>;
   deleteResume(id: string): Promise<DesktopDeleteResult>;
+  changeDataDir(options?: {
+    useDefault?: boolean;
+  }): Promise<DesktopChangeDataDirResult>;
   onResumesChanged(
     listener: (event: DesktopRepositoryEvent) => void
   ): () => void;

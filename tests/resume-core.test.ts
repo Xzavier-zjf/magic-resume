@@ -7,7 +7,12 @@ import {
   ResumeRepository,
   RevisionConflictError,
   createBlankResume,
+  getDefaultDataDir,
+  hasResumeData,
+  migrateRepositoryData,
+  resolveConfigDir,
   resolveDataDir,
+  writeDataDirPreference,
   validateResume
 } from "@magic-resume/core";
 
@@ -37,6 +42,75 @@ describe("resume-core", () => {
         "win32"
       )
     ).toBe("D:\\env-data");
+  });
+
+  it("persists a custom data directory shared by desktop and MCP", async () => {
+    const appData = join(dataDir, "appdata");
+    const env = { APPDATA: appData } as NodeJS.ProcessEnv;
+    expect(getDefaultDataDir(env, "win32")).toBe(
+      join(resolveConfigDir(env, "win32"), "data")
+    );
+    expect(resolveDataDir(undefined, env, "win32")).toBe(
+      getDefaultDataDir(env, "win32")
+    );
+
+    const custom = join(dataDir, "custom data", "简历");
+    writeDataDirPreference(custom, env, "win32");
+    expect(resolveDataDir(undefined, env, "win32")).toBe(custom);
+    expect(
+      resolveDataDir(
+        undefined,
+        { ...env, MAGIC_RESUME_DATA_DIR: join(dataDir, "env override") },
+        "win32"
+      )
+    ).toBe(join(dataDir, "env override"));
+
+    // Unknown config keys are preserved when the preference changes.
+    const configPath = join(resolveConfigDir(env, "win32"), "config.json");
+    const config = JSON.parse(await readFile(configPath, "utf8"));
+    config.keepMe = true;
+    await writeFile(configPath, JSON.stringify(config), "utf8");
+    writeDataDirPreference(null, env, "win32");
+    expect(resolveDataDir(undefined, env, "win32")).toBe(
+      getDefaultDataDir(env, "win32")
+    );
+    expect(JSON.parse(await readFile(configPath, "utf8")).keepMe).toBe(true);
+    expect(JSON.parse(await readFile(configPath, "utf8")).dataDir).toBeUndefined();
+    expect(() => writeDataDirPreference("relative/path", env, "win32")).toThrow(
+      /absolute/
+    );
+  });
+
+  it("migrates resumes, backups and exports transactionally", async () => {
+    const sourceDir = join(dataDir, "source");
+    const targetDir = join(dataDir, "target");
+    const repo = new ResumeRepository({ dataDir: sourceDir, backupLimit: 2 });
+    const created = await repo.create(createBlankResume({ title: "迁移简历" }));
+    created.basic.name = "Changed";
+    await repo.save(created, 0);
+    await repo.exportResume(created.id, "json");
+    expect(hasResumeData(sourceDir)).toBe(true);
+    expect(hasResumeData(targetDir)).toBe(false);
+
+    const result = await migrateRepositoryData(sourceDir, targetDir);
+    expect(result.copied).toBeGreaterThanOrEqual(3);
+    expect(hasResumeData(sourceDir)).toBe(false);
+    expect(hasResumeData(targetDir)).toBe(true);
+    const moved = new ResumeRepository({ dataDir: targetDir });
+    expect((await moved.get(created.id)).basic.name).toBe("Changed");
+    expect((await moved.list()).issues).toEqual([]);
+    expect((await readdir(join(targetDir, "exports"))).length).toBe(1);
+    expect((await readdir(join(targetDir, "backups", created.id))).length).toBe(1);
+
+    await expect(migrateRepositoryData(sourceDir, targetDir)).rejects.toMatchObject({
+      code: "TARGET_HAS_DATA"
+    });
+    await expect(
+      migrateRepositoryData(targetDir, join(targetDir, "nested"))
+    ).rejects.toThrow(/cannot be inside/);
+    await expect(migrateRepositoryData(targetDir, targetDir)).rejects.toThrow(
+      /same as/
+    );
   });
 
   it("creates a blank localized resume with standard sections", () => {

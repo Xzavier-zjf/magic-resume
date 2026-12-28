@@ -3,13 +3,15 @@ import type {
   BrowserWindow as BrowserWindowType,
   IpcMainInvokeEvent
 } from "electron";
-import { join } from "node:path";
-import { dirname } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   RepositoryError,
   ResumeRepository,
   RevisionConflictError,
+  getConfigFilePath,
+  getDefaultDataDir,
+  readDataDirPreference,
   resolveDataDir
 } from "@magic-resume/core";
 import type {
@@ -18,6 +20,10 @@ import type {
   DesktopSaveResult
 } from "../src/types/desktop";
 import { startServer } from "../server-core.mjs";
+import {
+  changeDesktopDataDir,
+  flushRenderer
+} from "./dataDirManager";
 
 const electronApi = electron as typeof import("electron");
 const { app, BrowserWindow, dialog, ipcMain, session, shell } = electronApi;
@@ -32,6 +38,9 @@ let allowWindowClose = false;
 
 const APP_ID = "io.github.xzavierzjf.magicresume";
 const moduleDir = dirname(fileURLToPath(import.meta.url));
+if (process.env.MAGIC_RESUME_USER_DATA_DIR?.trim()) {
+  app.setPath("userData", resolve(process.env.MAGIC_RESUME_USER_DATA_DIR.trim()));
+}
 
 const isTrustedSender = (event: IpcMainInvokeEvent) => {
   const url = event.senderFrame?.url || "";
@@ -50,6 +59,20 @@ const errorPayload = (error: unknown) => {
     code: "INTERNAL_ERROR",
     message: error instanceof Error ? error.message : String(error)
   };
+};
+
+const startWatching = () => {
+  stopWatching?.();
+  stopWatching = repository.watch((event: DesktopRepositoryEvent) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send("magic:resumes-changed", event);
+    }
+  });
+};
+
+const stopWatchingRepository = () => {
+  stopWatching?.();
+  stopWatching = null;
 };
 
 const registerIpc = () => {
@@ -118,6 +141,25 @@ const registerIpc = () => {
       };
     }
   });
+
+  ipcMain.handle(
+    "magic:change-data-dir",
+    async (event, options?: { useDefault?: boolean }) => {
+      if (!isTrustedSender(event)) throw new Error("Untrusted IPC sender");
+      return changeDesktopDataDir(mainWindow, options, {
+        runtimeInfo,
+        stopWatching: stopWatchingRepository,
+        startWatching,
+        beforeExit: () => {
+          allowWindowClose = true;
+          if (httpServer) {
+            httpServer.close();
+            httpServer = null;
+          }
+        }
+      });
+    }
+  );
 };
 
 const createWindow = () => {
@@ -143,31 +185,17 @@ const createWindow = () => {
   mainWindow.on("closed", () => {
     mainWindow = null;
   });
+  let closeFlushStarted = false;
   mainWindow.on("close", (event) => {
     const win = mainWindow;
     if (allowWindowClose || !win || win.webContents.isDestroyed()) return;
     event.preventDefault();
-    const requestId = `flush-${Date.now()}-${Math.random().toString(16).slice(2)}`;
-    let finished = false;
-    const finish = () => {
-      if (finished) return;
-      finished = true;
-      clearTimeout(timeout);
-      ipcMain.removeListener("magic:flush-complete", onFlushComplete);
+    if (closeFlushStarted) return;
+    closeFlushStarted = true;
+    void flushRenderer(win).finally(() => {
       allowWindowClose = true;
       if (!win.isDestroyed()) win.close();
-    };
-    const onFlushComplete = (
-      flushEvent: Electron.IpcMainEvent,
-      completedId: string
-    ) => {
-      if (flushEvent.sender === win.webContents && completedId === requestId) {
-        finish();
-      }
-    };
-    const timeout = setTimeout(finish, 2_500);
-    ipcMain.on("magic:flush-complete", onFlushComplete);
-    win.webContents.send("magic:flush-request", requestId);
+    });
   });
 
   const openExternal = (url: string) => {
@@ -214,8 +242,14 @@ const configureDownloads = () => {
 
 const bootstrap = async () => {
   const appRoot = app.getAppPath();
+  const preference = readDataDirPreference();
+  const dataDirLocked = Boolean(process.env.MAGIC_RESUME_DATA_DIR?.trim());
   runtimeInfo = {
     dataDir: resolveDataDir(),
+    defaultDataDir: getDefaultDataDir(),
+    configPath: getConfigFilePath(),
+    isCustomDataDir: Boolean(preference) && !dataDirLocked,
+    dataDirLocked,
     mcpEntryPath: app.isPackaged
       ? join(process.resourcesPath, "mcp", "magic-resume-mcp.mjs")
       : join(appRoot, "packages", "mcp-server", "dist", "index.mjs"),
@@ -237,11 +271,7 @@ const bootstrap = async () => {
 
   registerIpc();
   configureDownloads();
-  stopWatching = repository.watch((event: DesktopRepositoryEvent) => {
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send("magic:resumes-changed", event);
-    }
-  });
+  startWatching();
 
   createWindow();
 };
@@ -280,8 +310,7 @@ if (!hasLock) {
   });
 
   app.on("before-quit", () => {
-    stopWatching?.();
-    stopWatching = null;
+    stopWatchingRepository();
     if (httpServer) {
       httpServer.close();
       httpServer = null;
