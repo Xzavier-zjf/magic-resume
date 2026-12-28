@@ -12,7 +12,7 @@ import {
   getConfigFilePath,
   getDefaultDataDir,
   readDataDirPreference,
-  resolveDataDir
+  resolveDesktopDataDir
 } from "@magic-resume/core";
 import type {
   DesktopRepositoryEvent,
@@ -24,6 +24,11 @@ import {
   changeDesktopDataDir,
   flushRenderer
 } from "./dataDirManager";
+import {
+  applyApplicationMenu,
+  localeForMenu,
+  type AppLocale
+} from "./appMenu";
 
 const electronApi = electron as typeof import("electron");
 const { app, BrowserWindow, dialog, ipcMain, session, shell } = electronApi;
@@ -35,6 +40,7 @@ let runtimeInfo: DesktopRuntimeInfo;
 let stopWatching: (() => void) | null = null;
 let httpServer: import("node:http").Server | null = null;
 let allowWindowClose = false;
+let currentMenuLocale: AppLocale = localeForMenu(app.getLocale());
 
 const APP_ID = "io.github.xzavierzjf.magicresume";
 const moduleDir = dirname(fileURLToPath(import.meta.url));
@@ -160,6 +166,13 @@ const registerIpc = () => {
       });
     }
   );
+
+  ipcMain.handle("magic:set-locale", (event, locale: unknown) => {
+    if (!isTrustedSender(event)) throw new Error("Untrusted IPC sender");
+    if (locale !== "zh" && locale !== "en") return;
+    currentMenuLocale = locale;
+    applyApplicationMenu(locale);
+  });
 };
 
 const createWindow = () => {
@@ -245,20 +258,17 @@ const bootstrap = async () => {
   const preference = readDataDirPreference();
   const dataDirLocked = Boolean(process.env.MAGIC_RESUME_DATA_DIR?.trim());
   runtimeInfo = {
-    dataDir: resolveDataDir(),
+    dataDir: resolveDesktopDataDir(),
     defaultDataDir: getDefaultDataDir(),
     configPath: getConfigFilePath(),
     isCustomDataDir: Boolean(preference) && !dataDirLocked,
     dataDirLocked,
-    mcpEntryPath: app.isPackaged
-      ? join(process.resourcesPath, "mcp", "magic-resume-mcp.mjs")
-      : join(appRoot, "packages", "mcp-server", "dist", "index.mjs"),
     version: app.getVersion(),
     platform: process.platform,
     nodeVersion: process.versions.node
   };
 
-  repository = new ResumeRepository();
+  repository = new ResumeRepository({ dataDir: runtimeInfo.dataDir });
   await repository.ensureDirectories();
 
   const running = await startServer({
@@ -272,6 +282,7 @@ const bootstrap = async () => {
   registerIpc();
   configureDownloads();
   startWatching();
+  applyApplicationMenu(currentMenuLocale);
 
   createWindow();
 };

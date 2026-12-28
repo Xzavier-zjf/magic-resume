@@ -54,6 +54,11 @@ function RootComponent() {
 
   useEffect(() => {
     document.cookie = `NEXT_LOCALE=${locale}; path=/; max-age=31536000`;
+    if (window.magicResumeDesktop) {
+      void window.magicResumeDesktop.setLocale(locale).catch((error) => {
+        console.error("Failed to update desktop menu language:", error);
+      });
+    }
   }, [locale]);
 
   return (

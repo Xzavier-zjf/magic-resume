@@ -18,7 +18,7 @@ import {
 } from "@/utils/fileSystem";
 import { useResumeStore } from "@/store/useResumeStore";
 import { syncResumesFromDirectory } from "@/utils/resumeFileSync";
-import McpConnectionCard from "./McpConnectionCard";
+import DataDirectoryCard from "./DataDirectoryCard";
 
 const SettingsPage = () => {
   const [directoryHandle, setDirectoryHandle] =
@@ -158,7 +158,7 @@ const SettingsPage = () => {
             </CardContent>
           </Card>
           )}
-          <McpConnectionCard />
+          <DataDirectoryCard />
         </div>
       </div>
     </div>

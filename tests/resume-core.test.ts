@@ -12,6 +12,7 @@ import {
   migrateRepositoryData,
   resolveConfigDir,
   resolveDataDir,
+  resolveDesktopDataDir,
   writeDataDirPreference,
   validateResume
 } from "@magic-resume/core";
@@ -44,7 +45,7 @@ describe("resume-core", () => {
     ).toBe("D:\\env-data");
   });
 
-  it("persists a custom data directory shared by desktop and MCP", async () => {
+  it("persists a desktop-only custom data directory preference", async () => {
     const appData = join(dataDir, "appdata");
     const env = { APPDATA: appData } as NodeJS.ProcessEnv;
     expect(getDefaultDataDir(env, "win32")).toBe(
@@ -56,7 +57,17 @@ describe("resume-core", () => {
 
     const custom = join(dataDir, "custom data", "简历");
     writeDataDirPreference(custom, env, "win32");
-    expect(resolveDataDir(undefined, env, "win32")).toBe(custom);
+    expect(resolveDesktopDataDir(env, "win32")).toBe(custom);
+    // Standalone MCP/core tools do not read the desktop UI preference.
+    expect(resolveDataDir(undefined, env, "win32")).toBe(
+      getDefaultDataDir(env, "win32")
+    );
+    expect(
+      resolveDesktopDataDir(
+        { ...env, MAGIC_RESUME_DATA_DIR: join(dataDir, "env override") },
+        "win32"
+      )
+    ).toBe(join(dataDir, "env override"));
     expect(
       resolveDataDir(
         undefined,
@@ -71,7 +82,7 @@ describe("resume-core", () => {
     config.keepMe = true;
     await writeFile(configPath, JSON.stringify(config), "utf8");
     writeDataDirPreference(null, env, "win32");
-    expect(resolveDataDir(undefined, env, "win32")).toBe(
+    expect(resolveDesktopDataDir(env, "win32")).toBe(
       getDefaultDataDir(env, "win32")
     );
     expect(JSON.parse(await readFile(configPath, "utf8")).keepMe).toBe(true);

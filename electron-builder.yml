@@ -17,12 +17,6 @@ files:
   - package.json
   - "!node_modules/**/*"
 
-extraResources:
-  - from: packages/mcp-server/dist/index.mjs
-    to: mcp/magic-resume-mcp.mjs
-  - from: docs/mcp.md
-    to: mcp/README.md
-
 win:
   icon: build/icon.ico
   target:

@@ -1,5 +1,5 @@
 import { _electron as electron, type ElectronApplication, type Page } from "playwright";
-import { access, mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import {
@@ -80,8 +80,6 @@ try {
   const runtimeInfo = await page.evaluate(() =>
     window.magicResumeDesktop!.getRuntimeInfo()
   );
-  await access(runtimeInfo.mcpEntryPath);
-  console.log("Bundled MCP entry accessible:", runtimeInfo.mcpEntryPath);
   if (resolve(runtimeInfo.dataDir) !== resolve(dataDir)) {
     throw new Error(`Desktop did not follow the saved data directory: ${runtimeInfo.dataDir}`);
   }
@@ -89,6 +87,13 @@ try {
     throw new Error("Desktop did not report the custom unlocked data directory.");
   }
   console.log("Saved data directory preference applied:", runtimeInfo.dataDir);
+  await waitFor("the localized Chinese application menu", async () => {
+    const labels = await app!.evaluate(({ Menu }) =>
+      Menu.getApplicationMenu()?.items.map((item) => item.label)
+    );
+    return labels?.[0] === "文件" ? labels : false;
+  });
+  console.log("Localized application menu verified.");
 
   const external = await repository.create(
     createBlankResume({
@@ -128,10 +133,10 @@ try {
   await page.goto(`${origin}/app/dashboard/settings`, {
     waitUntil: "domcontentloaded"
   });
-  await page.getByText("Agent / MCP 连接", { exact: true }).waitFor({ timeout: 20_000 });
+  await page.getByText("数据存储", { exact: true }).waitFor({ timeout: 20_000 });
   await page.getByRole("button", { name: "更改目录" }).waitFor({ timeout: 10_000 });
   await page.getByRole("button", { name: "恢复默认目录" }).waitFor({ timeout: 10_000 });
-  console.log("MCP settings card rendered.");
+  console.log("Desktop data storage card rendered.");
 
   const storedFiles = await readdir(repository.resumesDir);
   for (const file of storedFiles.filter((name) => name.endsWith(".json"))) {

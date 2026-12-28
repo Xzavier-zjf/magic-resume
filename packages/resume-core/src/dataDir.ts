@@ -121,6 +121,20 @@ export const resolveDataDir = (
 ) => {
   const explicit = override || env.MAGIC_RESUME_DATA_DIR;
   if (explicit && explicit.trim()) return resolve(explicit.trim());
+  return getDefaultDataDir(env, platform);
+};
+
+/**
+ * Desktop-only resolver. The standalone MCP server and other tools use
+ * resolveDataDir and never read the desktop app's saved UI preference.
+ */
+export const resolveDesktopDataDir = (
+  env: NodeJS.ProcessEnv = process.env,
+  platform: NodeJS.Platform = process.platform
+) => {
+  if (env.MAGIC_RESUME_DATA_DIR?.trim()) {
+    return resolve(env.MAGIC_RESUME_DATA_DIR.trim());
+  }
   return readDataDirPreference(env, platform) ?? getDefaultDataDir(env, platform);
 };
 

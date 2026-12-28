@@ -1,20 +1,22 @@
 # Magic Resume MCP
 
-Magic Resume ships a local [Model Context Protocol](https://modelcontextprotocol.io/) server over **stdio**. Connect a compatible Agent (Codex, Claude Desktop, Cursor, VS Code, …) and let its own model read, write and validate structured resumes. The MCP server does **not** call an AI provider and does not need another API key.
+Magic Resume MCP is a **standalone local [Model Context Protocol](https://modelcontextprotocol.io/) server over stdio**. It reads and writes resume JSON files and lets a connected Agent's own model create, update and validate resumes. It does **not** require the Magic Resume desktop app to be installed or running, does **not** call an AI provider, and does not need a second API key.
+
+The MCP package and the Windows desktop app are distributed and installed separately. They use the same resume file format, so they can optionally work on the same folder, but neither controls the lifecycle, installation or directory preference of the other.
 
 > This is a local single-user integration. There is no remote MCP endpoint, account system or cloud sync.
 
 ## Requirements
 
-- Windows 10/11 x64 desktop app (the MCP entry is bundled in its `resources\mcp` directory), or
-- This repository built locally with Node.js **20.19+** and pnpm 10.3.0.
+- Node.js **20.19+** available as `node` to the Agent.
 - An MCP-capable Agent that supports stdio servers.
-
-The desktop editor itself does not require a separately installed Node.js. Only running the MCP entry as a Node script from an Agent does. The one-click **Agent / MCP 连接** card in **Desktop → Settings** shows the exact paths for the installed app.
+- The standalone `magic-resume-mcp-*.zip` from GitHub Releases, or this repository built locally.
 
 ## Quick start
 
-1. Install and open **Magic Resume** once. It creates the shared resume data directory. The default is:
+1. Download and extract the standalone MCP package, for example to `D:\tools\magic-resume-mcp`.
+2. Add its `magic-resume-mcp.mjs` path to your Agent configuration (examples below), then restart/refresh the Agent and allow the `magic-resume` tools when prompted.
+3. Optionally choose a data directory with `--data-dir` or `MAGIC_RESUME_DATA_DIR`. Without either, the standalone server uses its own default:
 
    ```text
    %APPDATA%\MagicResume\data
@@ -29,34 +31,25 @@ The desktop editor itself does not require a separately installed Node.js. Only 
      exports\...
    ```
 
-   You can change the directory in the desktop app under **Settings → Agent / MCP 连接 → 更改目录**. The choice is stored in `%APPDATA%\MagicResume\config.json`, and the MCP server follows it automatically. Leave `MAGIC_RESUME_DATA_DIR` unset in agent configurations so the shared preference keeps working after a directory change. Set it only when you deliberately need to pin an isolated data directory for a specific process; it takes precedence over both the UI preference and the default.
-
-2. In the desktop app open **Settings → Agent / MCP 连接** and use **复制配置**.
-3. Add the configuration to your Agent (examples below), restart/refresh the Agent, and allow the `magic-resume` tools when prompted.
 4. Ask the Agent, for example:
 
-   > 先用 list_templates 看模板，然后根据我下面提供的信息创建一份中文简历，并逐项写入。不要编造公司、时间或数据。写完后调用 validate_resume，把需要我补充的内容列出来。
+   > 先用 list_templates 看模板，然后根据我下面提供的信息创建一份中文简历并逐项写入。不要编造公司、时间或数据。写完后调用 validate_resume，把需要我补充的内容列出来。
 
-5. The desktop app watches the data directory. A resume created or updated by the Agent appears there automatically; if you have unsaved edits to the same resume, your edits are preserved as a **conflict copy** instead of being overwritten. Changing the data directory restarts the desktop app; restart the Agent too so its MCP process re-reads the preference.
+The server works whether or not the desktop app is running. The desktop app watches only the folder selected in its own settings. **MCP does not read or change the desktop app's custom-directory preference.** To use both tools on the same custom folder, configure that absolute folder separately in both places:
 
-The settings card produces this generic JSON (the actual installed path is filled in for you):
+```powershell
+# MCP invocation or Agent configuration
+node D:\tools\magic-resume-mcp\magic-resume-mcp.mjs --data-dir "D:\ResumeData"
 
-```json
-{
-  "mcpServers": {
-    "magic-resume": {
-      "command": "node",
-      "args": ["C:\\Users\\<you>\\AppData\\Local\\Programs\\Magic Resume\\resources\\mcp\\magic-resume-mcp.mjs"]
-    }
-  }
-}
+# Or set MAGIC_RESUME_DATA_DIR for the MCP process
+$env:MAGIC_RESUME_DATA_DIR = "D:\ResumeData"
 ```
+
+In the desktop app, choose `D:\ResumeData` under **Settings → 数据存储 → 更改目录**. Only the desktop app writes its UI preference; the MCP server's directory is independent.
 
 ## Client configuration
 
-The key is the installed **MCP entry path** from the settings card. Replace the path in these examples with the value shown there. JSON on Windows requires double backslashes; forward slashes also work in these paths.
-
-Omit `MAGIC_RESUME_DATA_DIR` from the client configuration unless the environment variable is intentionally used to pin an isolated test directory. The MCP server otherwise reads the same data-directory preference as the desktop app. Existing configurations that hardcoded `MAGIC_RESUME_DATA_DIR` should remove that entry to follow later directory changes made in the desktop app. Restart the Agent after changing the directory in the desktop app.
+Replace the example path with the extracted standalone `magic-resume-mcp.mjs`. JSON on Windows requires double backslashes; forward slashes also work.
 
 ### Claude Desktop
 
@@ -67,13 +60,13 @@ Edit `%APPDATA%\Claude\claude_desktop_config.json` (merge with existing servers)
   "mcpServers": {
     "magic-resume": {
       "command": "node",
-      "args": ["<MCP 入口文件绝对路径>"]
+      "args": ["D:\\tools\\magic-resume-mcp\\magic-resume-mcp.mjs"]
     }
   }
 }
 ```
 
-Quit Claude Desktop completely and start it again.
+To pin a custom MCP data directory, add `--data-dir` after the script path in `args`, or add an `env` object with `MAGIC_RESUME_DATA_DIR`. Quit Claude Desktop completely and start it again.
 
 ### Codex
 
@@ -82,10 +75,10 @@ Add this to `%USERPROFILE%\.codex\config.toml` (or the corresponding Codex IDE c
 ```toml
 [mcp_servers.magic-resume]
 command = "node"
-args = ["<MCP 入口文件绝对路径>"]
+args = ["D:/tools/magic-resume-mcp/magic-resume-mcp.mjs"]
 ```
 
-Use forward slashes in TOML paths, for example `"C:/Users/you/AppData/Local/Programs/Magic Resume/resources/mcp/magic-resume-mcp.mjs"`, to avoid escape sequences.
+Use forward slashes in TOML paths to avoid escape sequences. Add `"--data-dir", "D:/ResumeData"` to `args` if needed.
 
 ### Cursor
 
@@ -101,13 +94,17 @@ Add to `.vscode/mcp.json`:
     "magic-resume": {
       "type": "stdio",
       "command": "node",
-      "args": ["<MCP 入口文件绝对路径>"]
+      "args": ["D:\\tools\\magic-resume-mcp\\magic-resume-mcp.mjs"]
     }
   }
 }
 ```
 
 Other clients use the same stdio command and arguments. Exact configuration keys differ slightly between Agent products.
+
+### DeepSeek Harness
+
+This repository includes an optional configuration-only bundle at `integrations/dsh/magic-resume-mcp`. A copy is installed in the local desktop profile for this workspace, with its own stdio command pointing at the separately extracted MCP entry. The bundle is not part of the Windows desktop installer.
 
 ## Tools
 
@@ -121,7 +118,7 @@ Other clients use the same stdio command and arguments. Exact configuration keys
 | `validate_resume` | Return structural errors, warnings and informational suggestions. |
 | `export_resume` | Write native JSON or rendered Markdown to the `exports` directory and return its absolute path. |
 
-There is intentionally **no delete tool**. Deleting a resume is a user action in the desktop app. PDF and final page-count checks are done by the desktop/browser renderer, not by MCP.
+There is intentionally **no delete tool**. PDF and final page-count checks are done by a desktop/browser renderer, not by MCP.
 
 ### Update semantics
 
@@ -141,19 +138,19 @@ Tool failures set `isError: true` and return JSON with `error.code`, `error.mess
 
 - Resume files are native `ResumeData` JSON with optional `schemaVersion` and monotonic `revision`. Existing exported JSON can be imported in the desktop app.
 - Writes use a per-resume inter-process lock, atomic temp-file replacement, and bounded automatic backups. A malformed JSON file is reported and left untouched, never silently replaced by an empty resume.
-- The Agent receives only tools, not arbitrary filesystem access. IDs are validated and every path stays under the chosen data directory.
+- The Agent receives only tools, not arbitrary filesystem access. IDs are validated and every path stays under the selected MCP data directory.
 - Resume processing is local. The prompts and content are sent to whichever Agent/model you connected; review your Agent's data policy and only provide information you are comfortable sharing with it.
-- Treat resume data as personal information: do not put API keys in resume fields and do not commit `%APPDATA%\MagicResume`.
+- Treat resume data as personal information: do not put API keys in resume fields and do not commit your resume data folder.
 
 ## Directory precedence
 
-The repository resolves its data directory in this order:
+The standalone MCP server resolves its data directory in this order:
 
-1. An explicit `--data-dir` argument or `MAGIC_RESUME_DATA_DIR` environment variable.
-2. A custom directory selected in the desktop app, stored in `%APPDATA%\MagicResume\config.json`.
-3. The default `%APPDATA%\MagicResume\data`.
+1. An explicit `--data-dir` argument.
+2. The `MAGIC_RESUME_DATA_DIR` environment variable.
+3. The default `%APPDATA%\MagicResume\data` (platform-standard user config locations on macOS/Linux).
 
-The desktop app moves resumes, backups and exports when switching to a folder without resume data, verifies the copies and only then removes the old copies. If the chosen folder already contains resumes, it switches to that existing data without merging or deleting the current folder. The app asks for confirmation before either action.
+It does **not** read the desktop app's saved custom-directory preference. This keeps the two products independently configurable. If they intentionally target the same non-default folder, set both explicitly to the same absolute path. On Windows they use the same default folder only as a convenience so separately installed tools can interoperate when the user keeps defaults.
 
 ## Development
 
@@ -166,4 +163,4 @@ node packages/mcp-server/dist/index.mjs --version
 
 Use `--data-dir D:\temp\resume-data` or `MAGIC_RESUME_DATA_DIR` for an isolated test directory. Diagnostics are written to stderr so they do not corrupt the MCP stdio protocol on stdout. Automated protocol tests launch this exact bundled entry through the official MCP TypeScript client.
 
-`pnpm dev` starts the web app; the desktop app is built with `pnpm desktop` (development checkout) or packaged with `pnpm dist:win`.
+`pnpm dev` starts the web app. The Windows desktop app is built with `pnpm desktop` or packaged with `pnpm dist:win`; the MCP bundle is built separately with `pnpm build:mcp`.

@@ -205,6 +205,19 @@
         "description": "选择一个文件夹来同步和备份您的简历。",
         "select": "选择文件夹"
       },
+      "storage": {
+        "title": "数据存储",
+        "description": "选择桌面版本机简历的保存位置。此设置只属于桌面版，不会修改 MCP 服务或其他 Agent 的目录配置。",
+        "dataDir": "简历数据目录",
+        "changeDirectory": "更改目录",
+        "resetDirectory": "恢复默认目录",
+        "changingDirectory": "正在切换…",
+        "directoryHint": "切换到新目录时，桌面版会把当前简历、备份和导出迁移过去；如果目标目录中已有简历，则直接使用目标目录的数据。切换后应用会自动重启。",
+        "directoryLocked": "当前目录由环境变量 MAGIC_RESUME_DATA_DIR 固定，不能在界面中更改。",
+        "changeDirectoryFailed": "更改数据目录失败",
+        "defaultDirectory": "默认目录",
+        "customDirectory": "自定义目录"
+      },
       "mcp": {
         "title": "Agent / MCP 连接",
         "description": "在 Codex、Claude Desktop、Cursor、VS Code 等支持 MCP 的 Agent 中连接本机服务，让 AI 直接创建和修改简历。写作使用 Agent 自己的模型，不需要在这里填写 API Key。",

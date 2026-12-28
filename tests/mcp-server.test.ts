@@ -65,35 +65,63 @@ describe("Magic Resume MCP over stdio", () => {
     expect(listed.dataDir).toBe(resolve(dataDir));
   });
 
-  it("follows the desktop directory preference when no environment override is set", async () => {
+  it("keeps MCP storage independent from the desktop preference and accepts --data-dir", async () => {
     const appData = join(dataDir, "appdata");
-    const customDataDir = join(dataDir, "custom resumes", "中文目录");
-    writeDataDirPreference(customDataDir, { APPDATA: appData }, "win32");
+    const desktopCustomDir = join(dataDir, "desktop custom", "桌面目录");
+    const mcpCustomDir = join(dataDir, "mcp custom", "MCP目录");
+    writeDataDirPreference(desktopCustomDir, { APPDATA: appData }, "win32");
     const {
       MAGIC_RESUME_DATA_DIR: _ignoredDataDir,
       ...parentEnv
     } = process.env as Record<string, string>;
     void _ignoredDataDir;
     const childEnv = { ...parentEnv, APPDATA: appData };
-    const preferenceTransport = new StdioClientTransport({
-      command: process.execPath,
-      args: [resolve("packages/mcp-server/dist/index.mjs")],
-      env: childEnv,
-      stderr: "pipe"
-    });
-    const preferenceClient = new Client({
-      name: "magic-resume-preference-test",
+    const entry = resolve("packages/mcp-server/dist/index.mjs");
+
+    const standalone = new Client({
+      name: "magic-resume-independent-test",
       version: "1.0.0"
     });
     try {
-      await preferenceClient.connect(preferenceTransport);
-      const result = await preferenceClient.callTool({
+      await standalone.connect(
+        new StdioClientTransport({
+          command: process.execPath,
+          args: [entry],
+          env: childEnv,
+          stderr: "pipe"
+        })
+      );
+      const result = await standalone.callTool({
         name: "list_resumes",
         arguments: {}
       });
-      expect(payload(result).dataDir).toBe(resolve(customDataDir));
+      // The desktop app's saved custom directory must not affect standalone MCP.
+      expect(payload(result).dataDir).toBe(join(appData, "MagicResume", "data"));
+      expect(payload(result).dataDir).not.toBe(resolve(desktopCustomDir));
     } finally {
-      await preferenceClient.close().catch(() => undefined);
+      await standalone.close().catch(() => undefined);
+    }
+
+    const explicit = new Client({
+      name: "magic-resume-explicit-dir-test",
+      version: "1.0.0"
+    });
+    try {
+      await explicit.connect(
+        new StdioClientTransport({
+          command: process.execPath,
+          args: [entry, "--data-dir", mcpCustomDir],
+          env: childEnv,
+          stderr: "pipe"
+        })
+      );
+      const result = await explicit.callTool({
+        name: "list_resumes",
+        arguments: {}
+      });
+      expect(payload(result).dataDir).toBe(resolve(mcpCustomDir));
+    } finally {
+      await explicit.close().catch(() => undefined);
     }
   });
 

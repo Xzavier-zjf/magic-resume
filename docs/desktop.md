@@ -12,7 +12,7 @@ Download the latest installer from:
 2. Verify its SHA-256 with the attached `SHA256SUMS.txt`:
 
    ```powershell
-   Get-FileHash .\Magic-Resume-Setup-2.1.1-x64.exe -Algorithm SHA256
+   Get-FileHash .\Magic-Resume-Setup-2.1.2-x64.exe -Algorithm SHA256
    ```
 
 3. Run the installer. It installs per user (no administrator elevation is requested) and creates a desktop and Start-menu shortcut.
@@ -23,18 +23,18 @@ Supported for this release: Windows 10/11 x64. No macOS/Linux/ARM build, automat
 
 ### Upgrading an existing installation
 
-Releases from v2.1.1 onward keep the same Windows application identifier, product name and per-user installer identity. Close the running old version, then run the newer installer: it updates the existing installation in place, keeps the installation folder and leaves `%APPDATA%\MagicResume` (resume data, backups, exports, config and AI settings) untouched. Each release must have a higher package version; do not publish a new build under the previous version number. Uninstalling still keeps resume data unless you remove it yourself.
+Releases from v2.1.2 onward keep the same Windows application identifier, product name and per-user installer identity. Close the running old version, then run the newer installer: it updates the existing installation in place, keeps the installation folder and leaves `%APPDATA%\MagicResume` (resume data, backups, exports, config and AI settings) untouched. Each release must have a higher package version; do not publish a new build under the previous version number. Uninstalling still keeps resume data unless you remove it yourself.
 
 ## Using the editor
 
 - The app loads the production build from a loopback-only HTTP server on a random free port (`127.0.0.1`). The port is not exposed to the network.
 - Resumes are stored as individual JSON files in `%APPDATA%\MagicResume\data\resumes`.
-- **Settings → Agent / MCP 连接 → 更改目录** lets you choose a custom data folder. When the new folder has no resumes, the app moves resumes, backups and exports there after copying and verifying them; if it already has resumes, the app offers to use that existing data instead. The preference is saved in `%APPDATA%\MagicResume\config.json` and the app restarts automatically. Restart any Agent using the MCP server so it re-reads the new directory. **恢复默认目录** returns to `%APPDATA%\MagicResume\data` using the same rules.
+- **Settings → 数据存储 → 更改目录** lets you choose a custom data folder for this desktop app. When the new folder has no resumes, the app moves resumes, backups and exports there after copying and verifying them; if it already has resumes, the app offers to use that existing data instead. The preference is saved in `%APPDATA%\MagicResume\config.json` and the app restarts automatically. **恢复默认目录** returns to `%APPDATA%\MagicResume\data` using the same rules.
 - `MAGIC_RESUME_DATA_DIR` is an advanced per-process override. While it is set, the in-app directory controls are disabled and the environment path takes precedence over the saved preference.
 - Previous versions are kept under the selected data directory's `backups\<resume-id>` (bounded per resume). Exports are written to `exports`.
-- The data directory is the same one used by the bundled MCP server. The MCP server reads the saved directory preference automatically when `MAGIC_RESUME_DATA_DIR` is unset. The desktop app watches it for Agent writes. If both sides edit a resume at once, the repository revision check prevents silent overwrite: your local edits are saved as a new **conflict copy** and the external version is reloaded.
+- The desktop app watches only its own selected directory. If another tool writes compatible resume JSON there, the desktop view refreshes; if both sides edit the same resume at once, the repository revision check prevents silent overwrite: your local edits are saved as a new **conflict copy** and the external version is reloaded.
 - **Export** uses the existing native JSON, Markdown/PDF browser export; Electron shows a Save dialog for downloads.
-- **AI settings** remain local to the desktop app. API keys are never written into resume files, not exposed through MCP, and are not shared with your Agent. The Agent uses its own model to write via MCP and needs no key from Magic Resume.
+- **AI settings** remain local to the desktop app. API keys are never written into resume files and are not shared with other tools. The desktop app has its own AI configuration separate from any Agent.
 - The old browser **Sync Directory** card is hidden in the desktop app because the native file repository replaces it. Browser resume localStorage is not read by the desktop app.
 
 ### Migrating resumes from the web version
@@ -43,21 +43,23 @@ Releases from v2.1.1 onward keep the same Windows application identifier, produc
 2. In the desktop app, use **Import Resume → Import JSON**.
 3. Verify text, images and templates, then optionally remove the old browser copy. There is no automatic multi-device sync between browser, desktop and future mobile clients.
 
-## Connect an Agent over MCP
+## Relationship with MCP
 
-Open **Settings → Agent / MCP 连接**. It shows the data directory, the installed MCP entry path and a copyable stdio configuration. Full client examples and tool behavior are in [mcp.md](./mcp.md).
+The desktop app and MCP are **independent products**:
 
-The MCP entry is bundled at `<installation directory>\resources\mcp\magic-resume-mcp.mjs`. Connecting it from an Agent requires Node.js **20.19+** available as `node` in the Agent's environment. The desktop editor does not need a global Node installation.
-
-The copied configuration intentionally omits `MAGIC_RESUME_DATA_DIR` so the Agent follows the directory selected in the desktop app. Existing configurations that hardcoded this variable should remove it to follow future directory changes; restart the Agent after the directory changes.
+- The Windows installer does not bundle or install the MCP server, and the desktop settings no longer contain Agent/MCP connection controls.
+- MCP is distributed separately as `magic-resume-mcp-<version>.zip` and runs with Node.js. It has its own `--data-dir` / `MAGIC_RESUME_DATA_DIR` configuration.
+- The desktop app's **Settings → 数据存储** preference is used only by the desktop app. MCP does not read or change it.
+- They share a compatible JSON resume format. If you deliberately want both to use the same custom folder, configure that absolute folder in both places. With default settings on Windows both use `%APPDATA%\MagicResume\data`, so they can interoperate without extra configuration. See [mcp.md](./mcp.md) for standalone MCP setup.
 
 ## Architecture
 
 - `electron/main.ts` starts the production TanStack Start server on an ephemeral `127.0.0.1` port and opens a sandboxed `BrowserWindow` with context isolation and no Node integration. The preload bridge exposes only typed resume repository IPC.
+- `electron/appMenu.ts` builds a localized native menu. The renderer reports its current Chinese/English locale so the File/Edit/View/Window labels follow the app language.
 - `electron/dataDirManager.ts` handles the native folder chooser, confirmation dialogs, transactional migration, preference persistence and relaunch. The renderer flushes pending edits before migration.
-- `packages/resume-core` contains the shared schema, factory, validation, Markdown export, data-directory preference, migration and file repository used by both MCP and desktop. The existing web editor keeps its localStorage/IndexedDB behavior and re-exports shared types/utilities.
-- `packages/mcp-server` is a bundled stdio MCP server. `pnpm build:mcp` creates `packages/mcp-server/dist/index.mjs`; electron-builder copies it into the installer as an extra resource.
-- The Electron main bundle includes the server runtime so the installed app does not ship the large build-only/browser-only dependency tree.
+- `packages/resume-core` contains the shared schema, factory, validation, Markdown export, file repository and desktop-only directory preference/migration helpers. The existing web editor keeps its localStorage/IndexedDB behavior and re-exports shared types/utilities.
+- `packages/mcp-server` is a separately built stdio MCP server. `pnpm build:mcp` creates `packages/mcp-server/dist/index.mjs`; it is packaged only into the independent MCP zip.
+- The Electron main bundle includes its server runtime so the installed desktop app does not ship build-only or browser-only dependency trees.
 
 ## Local development
 

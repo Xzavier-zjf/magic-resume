@@ -32,7 +32,8 @@ const api: MagicResumeDesktopApi = {
   },
   flushComplete: (requestId) => {
     ipcRenderer.send("magic:flush-complete", requestId);
-  }
+  },
+  setLocale: (locale) => ipcRenderer.invoke("magic:set-locale", locale)
 };
 
 contextBridge.exposeInMainWorld("magicResumeDesktop", api);

@@ -12,7 +12,6 @@ export interface DesktopRuntimeInfo {
   configPath: string;
   isCustomDataDir: boolean;
   dataDirLocked: boolean;
-  mcpEntryPath: string;
   version: string;
   platform: string;
   nodeVersion: string;
@@ -76,4 +75,5 @@ export interface MagicResumeDesktopApi {
   ): () => void;
   onFlushRequested(listener: (requestId: string) => void): () => void;
   flushComplete(requestId: string): void;
+  setLocale(locale: "zh" | "en"): Promise<void>;
 }

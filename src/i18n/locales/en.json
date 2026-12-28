@@ -204,6 +204,19 @@
         "description": "Choose a folder to sync and backup your resumes.",
         "select": "Select Folder"
       },
+      "storage": {
+        "title": "Data storage",
+        "description": "Choose where this desktop app stores local resumes. This preference belongs only to the desktop app and does not change any MCP server or Agent configuration.",
+        "dataDir": "Resume data directory",
+        "changeDirectory": "Change directory",
+        "resetDirectory": "Restore default directory",
+        "changingDirectory": "Switching…",
+        "directoryHint": "When switching to a new folder, the desktop app moves its resumes, backups and exports there. If the target already contains resumes, its data is used instead. The app restarts automatically after switching.",
+        "directoryLocked": "This directory is fixed by the MAGIC_RESUME_DATA_DIR environment variable and cannot be changed in the UI.",
+        "changeDirectoryFailed": "Failed to change the data directory",
+        "defaultDirectory": "Default directory",
+        "customDirectory": "Custom directory"
+      },
       "mcp": {
         "title": "Agent / MCP connection",
         "description": "Connect a local MCP-capable Agent such as Codex, Claude Desktop, Cursor or VS Code so it can create and edit resumes directly. The Agent uses its own model; no API key is needed here.",
