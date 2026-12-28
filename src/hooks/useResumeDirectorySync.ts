@@ -11,6 +11,10 @@ export const useResumeDirectorySync = () => {
   );
 
   useEffect(() => {
+    if (typeof window !== "undefined" && window.magicResumeDesktop) {
+      hasSyncedFromDirectory = true;
+      return;
+    }
     if (hasSyncedFromDirectory || activeSyncPromise) {
       return;
     }

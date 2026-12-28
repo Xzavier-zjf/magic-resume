@@ -1,0 +1,17 @@
+{
+  "name": "@magic-resume/mcp-server",
+  "version": "2.1.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "magic-resume-mcp": "./dist/index.mjs"
+  },
+  "scripts": {
+    "build": "node ../../scripts/build-mcp.mjs"
+  },
+  "dependencies": {
+    "@magic-resume/core": "workspace:*",
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "zod": "^4.6.7"
+  }
+}

@@ -3,22 +3,39 @@ name: Release
 on:
   push:
     tags:
-      - 'v*'
+      - "v*"
+
+permissions:
+  contents: write
 
 jobs:
   release:
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
+
+      - name: Create GitHub Release if missing
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --title "Magic Resume $TAG" --generate-notes
+          fi
+
+  windows:
+    needs: release
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: "false"
+    steps:
+      - uses: actions/checkout@v4
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
@@ -26,10 +43,57 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Create GitHub Release
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Test core and MCP protocol
+        run: pnpm test
+
+      - name: Build Windows installer
+        run: pnpm dist:win
+
+      - name: Package MCP entry and checksums
+        shell: pwsh
         run: |
-          git config --global user.email "github-actions[bot]@users.noreply.github.com"
-          git config --global user.name "github-actions[bot]"
-          npx changelogen gh release
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $stage = "release/magic-resume-mcp-$version"
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          Copy-Item "packages/mcp-server/dist/index.mjs" "$stage/magic-resume-mcp.mjs"
+          Copy-Item "docs/mcp.md" "$stage/README.md"
+          $mcpZip = "release/magic-resume-mcp-$version.zip"
+          Remove-Item $mcpZip -Force -ErrorAction SilentlyContinue
+          Compress-Archive -Path "$stage/*" -DestinationPath $mcpZip
+          $installer = Get-ChildItem release -Filter "Magic-Resume-Setup-*-x64.exe" |
+            Where-Object { $_.Name -notlike "*__uninstaller*" } |
+            Sort-Object Length -Descending |
+            Select-Object -First 1
+          if (-not $installer) { throw "Windows installer artifact was not produced." }
+          $lines = @()
+          foreach ($file in @($installer.FullName, (Resolve-Path $mcpZip).Path)) {
+            $hash = (Get-FileHash $file -Algorithm SHA256).Hash.ToLower()
+            $lines += "$hash  $(Split-Path $file -Leaf)"
+          }
+          Set-Content -Path "release/SHA256SUMS.txt" -Value $lines -Encoding ascii
+          Get-Content "release/SHA256SUMS.txt"
+          "Installer: $($installer.Name) ($([math]::Round($installer.Length / 1MB, 1)) MB)"
+
+      - name: Upload release assets
+        shell: pwsh
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          $assets = @(
+            (Get-ChildItem release -Filter "Magic-Resume-Setup-*-x64.exe" |
+              Where-Object { $_.Name -notlike "*__uninstaller*" } |
+              Sort-Object Length -Descending |
+              Select-Object -First 1).FullName
+            (Get-ChildItem release -Filter "magic-resume-mcp-*.zip" |
+              Sort-Object Length -Descending |
+              Select-Object -First 1).FullName
+            (Resolve-Path "release/SHA256SUMS.txt").Path
+          )
+          foreach ($asset in $assets) {
+            if (-not $asset -or -not (Test-Path $asset)) { throw "Missing release asset: $asset" }
+          }
+          gh release upload $TAG $assets --clobber

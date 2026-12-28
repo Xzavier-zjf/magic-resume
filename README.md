@@ -65,6 +65,28 @@ pnpm dev
 
 4. Open browser and visit `http://localhost:3000`
 
+## 🪟 Windows Desktop & MCP (this fork)
+
+This fork also ships a local-first Windows desktop app and a stdio MCP server that let your own Agent write structured resumes.
+
+- Download the Windows installer and MCP package from [GitHub Releases](https://github.com/Xzavier-zjf/magic-resume/releases).
+- Read [Windows desktop guide](./docs/desktop.md) for installation, local storage, backups, conflict handling, browser-data migration and unsigned-build notes.
+- Read [MCP guide](./docs/mcp.md) for Claude Desktop, Codex, Cursor and VS Code configuration and the available tools.
+
+The desktop app stores resumes as JSON files in `%APPDATA%\MagicResume\data`; MCP and the desktop app share that folder. The web editor keeps its existing browser-local storage. Automatic browser↔desktop sync is not included — export JSON from the browser and import it into the desktop app.
+
+Build and test locally:
+
+```powershell
+pnpm install
+pnpm test
+pnpm typecheck
+pnpm build:all
+pnpm dist:win
+```
+
+The Windows installer is currently unsigned; verify its SHA-256 against the release notes before installing.
+
 ## 📦 Build and Deploy
 
 ```bash

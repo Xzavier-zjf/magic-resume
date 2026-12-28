@@ -12,6 +12,7 @@ env:
 
 jobs:
   build-and-push:
+    if: ${{ vars.ENABLE_DOCKER_PUBLISH == 'true' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read

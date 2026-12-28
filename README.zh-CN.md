@@ -65,6 +65,28 @@ pnpm dev
 
 4. 打开浏览器访问 `http://localhost:3000`
 
+## 🪟 Windows 桌面版与 MCP（本分支新增）
+
+本分支提供本地优先的 Windows 桌面应用和 stdio MCP 服务，可让支持 MCP 的 Agent 用自己的模型直接创建、修改和校验结构化简历。
+
+- 从 [GitHub Releases](https://github.com/Xzavier-zjf/magic-resume/releases) 下载 Windows 安装包和 MCP 压缩包。
+- 安装、本地存储、备份、冲突保护、网页数据迁移和未签名说明见 [Windows 桌面版指南](./docs/desktop.md)。
+- Claude Desktop、Codex、Cursor、VS Code 的配置示例和工具说明见 [MCP 指南](./docs/mcp.md)。
+
+桌面版把每份简历保存为 `%APPDATA%\MagicResume\data\resumes` 下的 JSON 文件，MCP 与桌面版共用该目录；MCP 的写作由你连接的 Agent 完成，不需要再配置模型 Key。网页版仍使用浏览器本地存储，**不会自动与桌面版同步**：请在网页导出 JSON，再导入桌面版。
+
+本地构建与测试：
+
+```powershell
+pnpm install
+pnpm test
+pnpm typecheck
+pnpm build:all
+pnpm dist:win
+```
+
+Windows 安装包目前未做代码签名，安装前请按 Release 中的 `SHA256SUMS.txt` 校验文件。本次不包含安卓安装包。
+
 ## 📦 构建打包
 
 ```bash

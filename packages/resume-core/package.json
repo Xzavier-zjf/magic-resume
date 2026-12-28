@@ -1,0 +1,23 @@
+{
+  "name": "@magic-resume/core",
+  "version": "2.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./types": "./src/types.ts",
+    "./constants": "./src/constants.ts",
+    "./initial-data": "./src/initialResumeData.ts",
+    "./markdown": "./src/markdown.ts",
+    "./custom-field": "./src/customField.ts",
+    "./project-link": "./src/projectLink.ts",
+    "./schema": "./src/schema.ts",
+    "./repository": "./src/repository.ts",
+    "./validation": "./src/validation.ts",
+    "./factory": "./src/factory.ts"
+  },
+  "dependencies": {
+    "turndown": "^7.2.2",
+    "zod": "^4.6.7"
+  }
+}

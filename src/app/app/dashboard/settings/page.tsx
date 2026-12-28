@@ -18,15 +18,21 @@ import {
 } from "@/utils/fileSystem";
 import { useResumeStore } from "@/store/useResumeStore";
 import { syncResumesFromDirectory } from "@/utils/resumeFileSync";
+import McpConnectionCard from "./McpConnectionCard";
 
 const SettingsPage = () => {
   const [directoryHandle, setDirectoryHandle] =
     useState<FileSystemDirectoryHandle | null>(null);
   const [folderPath, setFolderPath] = useState<string>("");
+  const [isDesktop, setIsDesktop] = useState(false);
   const t = useTranslations();
   const updateResumeFromFile = useResumeStore(
     (state) => state.updateResumeFromFile
   );
+
+  useEffect(() => {
+    setIsDesktop(Boolean(window.magicResumeDesktop));
+  }, []);
 
   useEffect(() => {
     const loadSavedConfig = async () => {
@@ -95,6 +101,7 @@ const SettingsPage = () => {
         </div>
 
         <div className="space-y-6">
+          {!isDesktop && (
           <Card className="overflow-hidden border border-gray-200 dark:border-gray-800 shadow-sm hover:shadow-md transition-all duration-300 bg-white dark:bg-gray-900/50">
             <CardHeader className="border-b border-gray-100 dark:border-gray-800/50 pb-6">
               <div className="flex items-start gap-4">
@@ -150,6 +157,8 @@ const SettingsPage = () => {
               </div>
             </CardContent>
           </Card>
+          )}
+          <McpConnectionCard />
         </div>
       </div>
     </div>

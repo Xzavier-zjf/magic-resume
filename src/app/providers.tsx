@@ -3,10 +3,12 @@ import { ThemeProvider } from "next-themes";
 import { HeroUIProvider } from "@heroui/react";
 import { useLocale } from "@/i18n/compat/client";
 import { useResumeDirectorySync } from "@/hooks/useResumeDirectorySync";
+import { useDesktopResumeSync } from "@/hooks/useDesktopResumeSync";
 
 export function Providers({ children }: { children: React.ReactNode }) {
   const locale = useLocale();
   useResumeDirectorySync();
+  useDesktopResumeSync();
 
   return (
     <HeroUIProvider locale={locale}>

@@ -204,6 +204,17 @@
         "description": "Choose a folder to sync and backup your resumes.",
         "select": "Select Folder"
       },
+      "mcp": {
+        "title": "Agent / MCP connection",
+        "description": "Connect a local MCP-capable Agent such as Codex, Claude Desktop, Cursor or VS Code so it can create and edit resumes directly. The Agent uses its own model; no API key is needed here.",
+        "dataDir": "Resume data directory",
+        "entry": "MCP entry file",
+        "requirement": "Requires Node.js 20.19 or newer. After adding the configuration, restart or refresh your Agent and allow it to call the magic-resume tools.",
+        "config": "Generic stdio configuration (JSON)",
+        "copy": "Copy configuration",
+        "copied": "Copied",
+        "security": "Resumes stay on this computer. The Agent accesses them only through controlled tools, and profile photos or certificate images are not sent through MCP tools."
+      },
       "ai": {
         "title": "AI Configuration",
         "currentModel": "Current Model",

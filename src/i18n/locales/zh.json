@@ -205,6 +205,17 @@
         "description": "选择一个文件夹来同步和备份您的简历。",
         "select": "选择文件夹"
       },
+      "mcp": {
+        "title": "Agent / MCP 连接",
+        "description": "在 Codex、Claude Desktop、Cursor、VS Code 等支持 MCP 的 Agent 中连接本机服务，让 AI 直接创建和修改简历。写作使用 Agent 自己的模型，不需要在这里填写 API Key。",
+        "dataDir": "简历数据目录",
+        "entry": "MCP 入口文件",
+        "requirement": "需要 Node.js 20.19 或更高版本。添加配置后请重启或刷新 Agent，并允许它调用 magic-resume 工具。",
+        "config": "通用 stdio 配置（JSON）",
+        "copy": "复制配置",
+        "copied": "已复制",
+        "security": "简历只保存在本机；Agent 只能通过受控工具读取和修改简历，照片与证书图片不会发送给 MCP 工具。"
+      },
       "ai": {
         "title": "AI 配置",
         "currentModel": "当前使用的模型",

@@ -1,0 +1,34 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "noUnusedLocals": false
+  },
+  "include": [
+    "src/**/*.ts",
+    "src/**/*.tsx",
+    "packages/*/src/**/*.ts",
+    "electron/**/*.ts",
+    "electron/**/*.d.mts",
+    "tests/**/*.ts",
+    "vite.config.ts",
+    "vitest.config.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    "dist",
+    "dist-electron",
+    "release",
+    "src/app/**/layout.tsx",
+    "src/app/app/page.tsx",
+    "src/app/api/**/*.ts",
+    "src/app/layout.tsx",
+    "src/app/manifest.ts",
+    "src/app/sitemap.ts",
+    "src/components/Document.tsx",
+    "src/components/shared/UpdateLocale.tsx",
+    "src/i18n/db.ts",
+    "src/i18n/request.ts",
+    "src/middleware.ts"
+  ]
+}
