@@ -12,7 +12,7 @@ Download the latest installer from:
 2. Verify its SHA-256 with the attached `SHA256SUMS.txt`:
 
    ```powershell
-   Get-FileHash .\Magic-Resume-Setup-2.1.2-x64.exe -Algorithm SHA256
+   Get-FileHash .\Magic-Resume-Setup-2.1.3-x64.exe -Algorithm SHA256
    ```
 
 3. Run the installer. It installs per user (no administrator elevation is requested) and creates a desktop and Start-menu shortcut.
@@ -23,7 +23,7 @@ Supported for this release: Windows 10/11 x64. No macOS/Linux/ARM build, automat
 
 ### Upgrading an existing installation
 
-Releases from v2.1.2 onward keep the same Windows application identifier, product name and per-user installer identity. Close the running old version, then run the newer installer: it updates the existing installation in place, keeps the installation folder and leaves `%APPDATA%\MagicResume` (resume data, backups, exports, config and AI settings) untouched. Each release must have a higher package version; do not publish a new build under the previous version number. Uninstalling still keeps resume data unless you remove it yourself.
+Releases from v2.1.0 onward keep the same Windows application identifier, product name and per-user installer identity. Close the running old version, then run the newer installer: it updates the existing installation in place, keeps the installation folder and leaves `%APPDATA%\MagicResume` (resume data, backups, exports, config and AI settings) untouched. Each release must have a higher package version; do not publish a new build under the previous version number. Uninstalling still keeps resume data unless you remove it yourself.
 
 ## Using the editor
 

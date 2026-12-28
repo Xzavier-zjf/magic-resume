@@ -77,6 +77,15 @@ try {
   });
   await page.getByText("我的简历", { exact: true }).first().waitFor({ timeout: 30_000 });
   console.log("Dashboard loaded.");
+  await page.waitForTimeout(500);
+  const browserBackupWarning = page.getByText("配置简历备份文件夹", { exact: false });
+  if ((await browserBackupWarning.count()) > 0) {
+    throw new Error("Desktop dashboard still shows the browser-directory backup warning.");
+  }
+  if ((await page.getByText("已备份文件夹", { exact: true }).count()) > 0) {
+    throw new Error("Desktop dashboard still shows browser-directory sync status.");
+  }
+  console.log("Browser-directory backup notice is hidden in desktop mode.");
   const runtimeInfo = await page.evaluate(() =>
     window.magicResumeDesktop!.getRuntimeInfo()
   );

@@ -65,11 +65,19 @@ export const ResumeWorkbench = () => {
     const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
     const [isImportDialogOpen, setIsImportDialogOpen] = useState(false);
     const [isImporting, setIsImporting] = useState(false);
+    const [isDesktop, setIsDesktop] = useState(false);
     const jsonFileInputRef = useRef<HTMLInputElement>(null);
     const pdfFileInputRef = useRef<HTMLInputElement>(null);
 
     useEffect(() => {
+        setIsDesktop(Boolean(window.magicResumeDesktop));
+    }, []);
+
+    useEffect(() => {
         const loadSavedConfig = async () => {
+            if (window.magicResumeDesktop) {
+                return;
+            }
             try {
                 const handle = await getFileHandle("syncDirectory");
                 const path = await getConfig("syncDirectoryPath");
@@ -355,6 +363,7 @@ export const ResumeWorkbench = () => {
                 transition={{ duration: 0.3 }}
                 className="flex-1 space-y-6 py-8"
             >
+                {!isDesktop && (
                 <motion.div
                     className="flex w-full items-center justify-center px-4"
                     initial={{ y: 20, opacity: 0 }}
@@ -406,6 +415,7 @@ export const ResumeWorkbench = () => {
                         </Alert>
                     )}
                 </motion.div>
+                )}
 
                 <motion.div
                     className="px-4 sm:px-6 flex items-center justify-between"
