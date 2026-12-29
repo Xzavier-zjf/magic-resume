@@ -129,11 +129,12 @@
         "jsonTitle": "导入 JSON",
         "jsonDescription": "导入已导出的简历配置文件（.json）",
         "pdfTitle": "导入 PDF",
-        "pdfDescription": "使用已配置的 OpenAI 或 Gemini 视觉模型自动识别生成简历结构",
+        "pdfDescription": "使用已配置的支持图片输入的多模态模型识别简历与头像（DeepSeek 请使用 deepseek-flash）",
         "importing": "正在导入，请稍候...",
         "geminiConfigRequired": "请先在 AI 服务商设置页配置 Gemini API Key 和模型 ID",
         "aiConfigRequired": "请先在 AI 服务商设置页配置可用的 AI 服务商",
-        "visionModelRequired": "PDF 导入需要选择 OpenAI 或 Gemini 等支持图片识别的模型",
+        "visionModelRequired": "PDF 导入需要支持图片输入的多模态模型（如 DeepSeek deepseek-flash、Gemini、OpenAI Vision）",
+        "avatarExtractFailed": "识别到了头像，但无法从 PDF 页中可靠提取头像。本次导入已取消，原文件未被修改，请重试或更换支持视觉的模型。",
         "pdfSuccess": "PDF 导入成功",
         "pdfError": "PDF 导入失败，请检查 PDF 内容或 AI 服务商配置"
       },
@@ -242,6 +243,8 @@
         "currentModel": "当前使用的模型",
         "selectModel": "选择模型",
         "getApiKey": "获取 API Key",
+        "persistenceHint": "API Key 仅保存在本机桌面用户数据目录中，重启应用或覆盖安装新版本后仍会保留；它不会写入简历文件，也不会提供给 MCP。",
+        "visionSupport": "多模态模型，支持以 OpenAI Vision 兼容格式导入 PDF 和头像",
         "doubao": {
           "title": "豆包",
           "description": "在火山引擎获取 API 密钥",
@@ -251,7 +254,8 @@
         "deepseek": {
           "title": "DeepSeek",
           "description": "在 DeepSeek 开放平台获取 API 密钥",
-          "apiKey": "API Key"
+          "apiKey": "API Key",
+          "visionHint": "PDF/头像导入请使用支持图片输入的模型（当前官方模型为 deepseek-flash），并勾选下方的多模态支持；deepseek-v4-pro 等纯文本模型不能识别 PDF 页面图片。"
         },
         "openai": {
           "title": "OpenAI",

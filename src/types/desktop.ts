@@ -76,4 +76,7 @@ export interface MagicResumeDesktopApi {
   onFlushRequested(listener: (requestId: string) => void): () => void;
   flushComplete(requestId: string): void;
   setLocale(locale: "zh" | "en"): Promise<void>;
+  getPreference(key: string): string | null;
+  setPreference(key: string, value: string): void;
+  removePreference(key: string): void;
 }

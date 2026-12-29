@@ -1,6 +1,14 @@
 import { generateUUID } from "@/utils/uuid";
-import { initialResumeState } from "@/config/initialResumeData";
+import {
+  blankResumeState,
+  initialResumeState
+} from "@/config/initialResumeData";
 import { DEFAULT_TEMPLATES } from "@/components/templates/registry";
+import {
+  CURRENT_SCHEMA_VERSION,
+  ResumeDataSchema
+} from "@magic-resume/core/schema";
+import type { ResumeData } from "@/types/resume";
 
 export const escapeHtml = (value: string) =>
   value
@@ -59,6 +67,218 @@ export const extractJsonContent = (content: string) => {
   throw new Error("Invalid AI JSON content");
 };
 
+export const isSafeLocalImageDataUrl = (value: unknown): value is string =>
+  typeof value === "string" &&
+  /^data:image\/(?:png|jpe?g|webp|gif);base64,/i.test(value) &&
+  value.length > 32;
+
+export interface PdfRenderedPage {
+  dataUrl: string;
+  width: number;
+  height: number;
+}
+
+export type AvatarCropResolution =
+  | { kind: "none" }
+  | { kind: "invalid"; reason: string }
+  | {
+      kind: "crop";
+      pageIndex: number;
+      sx: number;
+      sy: number;
+      sWidth: number;
+      sHeight: number;
+    };
+
+const asFiniteNumber = (value: unknown) => {
+  if (typeof value === "number") return Number.isFinite(value) ? value : null;
+  if (typeof value === "string" && value.trim()) {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  return null;
+};
+
+export const resolveAvatarCrop = (
+  box: unknown,
+  pages: ReadonlyArray<Pick<PdfRenderedPage, "width" | "height">>
+): AvatarCropResolution => {
+  if (!box || typeof box !== "object") return { kind: "none" };
+  const candidate = box as Record<string, unknown>;
+  if (candidate.present !== true) return { kind: "none" };
+
+  const pageNumber =
+    candidate.page === undefined ? 1 : asFiniteNumber(candidate.page);
+  if (
+    pageNumber === null ||
+    !Number.isInteger(pageNumber) ||
+    pageNumber < 1 ||
+    pageNumber > pages.length
+  ) {
+    return { kind: "invalid", reason: "Avatar page is outside the rendered PDF pages." };
+  }
+  const pageIndex = pageNumber - 1;
+  const page = pages[pageIndex];
+  if (!page || page.width <= 0 || page.height <= 0) {
+    return { kind: "invalid", reason: "Avatar page has invalid dimensions." };
+  }
+
+  const x = asFiniteNumber(candidate.x);
+  const y = asFiniteNumber(candidate.y);
+  const width = asFiniteNumber(candidate.width);
+  const height = asFiniteNumber(candidate.height);
+  if (
+    x === null ||
+    y === null ||
+    width === null ||
+    height === null ||
+    x < 0 ||
+    y < 0 ||
+    x >= 1 ||
+    y >= 1 ||
+    width <= 0 ||
+    height <= 0
+  ) {
+    return { kind: "invalid", reason: "Avatar coordinates are invalid." };
+  }
+
+  const right = Math.min(1, x + width);
+  const bottom = Math.min(1, y + height);
+  if (right <= x || bottom <= y) {
+    return { kind: "invalid", reason: "Avatar box does not intersect the page." };
+  }
+
+  const sx = Math.max(0, Math.min(page.width - 1, Math.floor(x * page.width)));
+  const sy = Math.max(0, Math.min(page.height - 1, Math.floor(y * page.height)));
+  const sWidth = Math.max(
+    0,
+    Math.min(page.width - sx, Math.round((right - x) * page.width))
+  );
+  const sHeight = Math.max(
+    0,
+    Math.min(page.height - sy, Math.round((bottom - y) * page.height))
+  );
+  if (sWidth < 8 || sHeight < 8) {
+    return { kind: "invalid", reason: "Avatar crop is too small." };
+  }
+
+  return { kind: "crop", pageIndex, sx, sy, sWidth, sHeight };
+};
+
+const loadImageElement = (src: string) =>
+  new Promise<HTMLImageElement>((resolveImage, rejectImage) => {
+    const image = new Image();
+    image.onload = () => resolveImage(image);
+    image.onerror = () => rejectImage(new Error("Unable to decode the rendered PDF page."));
+    image.src = src;
+  });
+
+export const cropAvatarFromPages = async (
+  box: unknown,
+  pages: ReadonlyArray<PdfRenderedPage>
+): Promise<string | null> => {
+  const resolution = resolveAvatarCrop(box, pages);
+  if (resolution.kind === "none") return null;
+  if (resolution.kind === "invalid") {
+    throw new Error(
+      `The model reported a profile photo but its position was invalid: ${resolution.reason}`
+    );
+  }
+
+  const page = pages[resolution.pageIndex];
+  const image = await loadImageElement(page.dataUrl);
+  const scaleX = image.naturalWidth / page.width;
+  const scaleY = image.naturalHeight / page.height;
+  const canvas = document.createElement("canvas");
+  const maxDimension = 512;
+  const cropScale = Math.min(
+    1,
+    maxDimension / Math.max(resolution.sWidth, resolution.sHeight)
+  );
+  canvas.width = Math.max(1, Math.round(resolution.sWidth * cropScale));
+  canvas.height = Math.max(1, Math.round(resolution.sHeight * cropScale));
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("Unable to create an avatar canvas.");
+
+  context.drawImage(
+    image,
+    resolution.sx * scaleX,
+    resolution.sy * scaleY,
+    resolution.sWidth * scaleX,
+    resolution.sHeight * scaleY,
+    0,
+    0,
+    canvas.width,
+    canvas.height
+  );
+  const photo = canvas.toDataURL("image/jpeg", 0.92);
+  canvas.width = 0;
+  canvas.height = 0;
+  if (!isSafeLocalImageDataUrl(photo)) {
+    throw new Error("Avatar crop did not produce a valid image.");
+  }
+  return photo;
+};
+
+export const createResumeFromJsonImport = (
+  config: unknown,
+  nowIso: string = new Date().toISOString()
+): ResumeData => {
+  if (!config || typeof config !== "object" || Array.isArray(config)) {
+    throw new Error("Resume JSON must contain an object.");
+  }
+  const imported = config as Record<string, unknown>;
+  const importedBasic =
+    imported.basic && typeof imported.basic === "object" && !Array.isArray(imported.basic)
+      ? (imported.basic as Record<string, unknown>)
+      : {};
+  const defaults = structuredClone(blankResumeState);
+  const candidate = {
+    ...defaults,
+    ...imported,
+    id: generateUUID(),
+    schemaVersion: CURRENT_SCHEMA_VERSION,
+    revision: 0,
+    createdAt: nowIso,
+    updatedAt: nowIso,
+    templateId:
+      imported.templateId ??
+      DEFAULT_TEMPLATES[0]?.id ??
+      "classic",
+    basic: {
+      ...structuredClone(blankResumeState.basic),
+      ...importedBasic,
+      icons: {
+        ...structuredClone(blankResumeState.basic.icons),
+        ...(importedBasic.icons &&
+        typeof importedBasic.icons === "object" &&
+        !Array.isArray(importedBasic.icons)
+          ? (importedBasic.icons as Record<string, string>)
+          : {})
+      },
+      photoConfig: {
+        ...structuredClone(blankResumeState.basic.photoConfig),
+        ...(importedBasic.photoConfig &&
+        typeof importedBasic.photoConfig === "object" &&
+        !Array.isArray(importedBasic.photoConfig)
+          ? (importedBasic.photoConfig as Record<string, unknown>)
+          : {})
+      },
+      customFields: Array.isArray(importedBasic.customFields)
+        ? importedBasic.customFields
+        : structuredClone(blankResumeState.basic.customFields)
+    }
+  };
+  const parsed = ResumeDataSchema.safeParse(candidate);
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    throw new Error(
+      `Invalid resume JSON at ${issue?.path.join(".") || "root"}: ${issue?.message || "unknown schema error"}`
+    );
+  }
+  return parsed.data as ResumeData;
+};
+
 export const createResumeFromAIResult = (result: any, fileName: string) => {
   const now = new Date().toISOString();
   const id = generateUUID();
@@ -87,7 +307,9 @@ export const createResumeFromAIResult = (result: any, fileName: string) => {
       employementStatus: toString(result?.basic?.employementStatus),
       birthDate: toString(result?.basic?.birthDate),
       customFields: [],
-      photo: "",
+      photo: isSafeLocalImageDataUrl(result?.basic?.photo)
+        ? result.basic.photo
+        : "",
       githubKey: "",
       githubUseName: "",
       githubContributionsVisible: false,

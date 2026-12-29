@@ -29,6 +29,11 @@ import {
   localeForMenu,
   type AppLocale
 } from "./appMenu";
+import {
+  readDesktopPreference,
+  removeDesktopPreference,
+  writeDesktopPreference
+} from "./preferences";
 
 const electronApi = electron as typeof import("electron");
 const { app, BrowserWindow, dialog, ipcMain, session, shell } = electronApi;
@@ -172,6 +177,44 @@ const registerIpc = () => {
     if (locale !== "zh" && locale !== "en") return;
     currentMenuLocale = locale;
     applyApplicationMenu(locale);
+  });
+
+  ipcMain.on("magic:get-preference", (event, key: unknown) => {
+    if (
+      !event.senderFrame ||
+      !event.senderFrame.url.startsWith(appOrigin)
+    ) {
+      event.returnValue = null;
+      return;
+    }
+    event.returnValue = readDesktopPreference(String(key));
+  });
+
+  ipcMain.on(
+    "magic:set-preference",
+    (event, input: { key?: unknown; value?: unknown }) => {
+      if (
+        !event.senderFrame ||
+        !event.senderFrame.url.startsWith(appOrigin)
+      ) {
+        event.returnValue = false;
+        return;
+      }
+      writeDesktopPreference(String(input?.key), String(input?.value ?? ""));
+      event.returnValue = true;
+    }
+  );
+
+  ipcMain.on("magic:remove-preference", (event, key: unknown) => {
+    if (
+      !event.senderFrame ||
+      !event.senderFrame.url.startsWith(appOrigin)
+    ) {
+      event.returnValue = false;
+      return;
+    }
+    removeDesktopPreference(String(key));
+    event.returnValue = true;
   });
 };
 

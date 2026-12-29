@@ -243,6 +243,14 @@ const AISettingsPage = () => {
                   <p className="mt-2 text-muted-foreground">
                     {provider.description}
                   </p>
+                  <p className="mt-2 text-xs text-muted-foreground leading-relaxed">
+                    {t("dashboard.settings.ai.persistenceHint")}
+                  </p>
+                  {provider.id === "deepseek" && (
+                    <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-300">
+                      {t("dashboard.settings.ai.deepseek.visionHint")}
+                    </p>
+                  )}
                 </div>
 
                 <div className="space-y-5">
@@ -432,7 +440,7 @@ const AISettingsPage = () => {
                               }
                               className="h-4 w-4"
                             />
-                            多模态模型，支持 OpenAI Vision 兼容格式的 PDF 简历导入
+                            {t("dashboard.settings.ai.visionSupport")}
                           </label>
                           {model.lastTestLatencyMs !== undefined && (
                             <span className="text-muted-foreground">

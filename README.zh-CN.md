@@ -73,7 +73,7 @@ pnpm dev
 - 安装、本地存储、备份、冲突保护、网页数据迁移和未签名说明见 [Windows 桌面版指南](./docs/desktop.md)。
 - Claude Desktop、Codex、Cursor、VS Code 的配置示例和工具说明见 [MCP 指南](./docs/mcp.md)。
 
-桌面版默认把每份简历保存为 `%APPDATA%\MagicResume\data\resumes` 下的 JSON 文件，也可以在 **设置 → 数据存储 → 更改目录** 选择自定义目录。桌面版与 MCP 是两个独立产品：桌面安装包不再捆绑 MCP，MCP 也不会读取桌面版的目录偏好；MCP 通过 `--data-dir` 或 `MAGIC_RESUME_DATA_DIR` 独立配置，只有你主动把两边指向同一个文件夹时才会共用数据。MCP 的写作由你连接的 Agent 完成，不需要再配置模型 Key。网页版仍使用浏览器本地存储，**不会自动与桌面版同步**：请在网页导出 JSON，再导入桌面版。
+桌面版默认把每份简历保存为 `%APPDATA%\MagicResume\data\resumes` 下的 JSON 文件，也可以在 **设置 → 数据存储 → 更改目录** 选择自定义目录。PDF 导入会使用支持图片输入的多模态模型（DeepSeek 当前使用 `deepseek-flash`），并尝试保留简历头像；JSON 导入会保留已有头像和证书图片。桌面版填写的 AI API Key 保存在独立的用户数据文件中，应用重启和覆盖安装不会丢失。桌面版与 MCP 是两个独立产品：桌面安装包不再捆绑 MCP，MCP 也不会读取桌面版的目录偏好；MCP 通过 `--data-dir` 或 `MAGIC_RESUME_DATA_DIR` 独立配置，只有你主动把两边指向同一个文件夹时才会共用数据。MCP 的写作由你连接的 Agent 完成，不需要再配置模型 Key。网页版仍使用浏览器本地存储，**不会自动与桌面版同步**：请在网页导出 JSON，再导入桌面版。
 
 本地构建与测试：
 

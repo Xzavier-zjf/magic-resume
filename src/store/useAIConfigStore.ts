@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { AI_MODEL_CONFIGS, AIModelType, CustomAIModel } from "@/config/ai";
+import { desktopPersistStorage } from "@/lib/desktopPreferenceStorage";
 
 interface AIConfigState {
   selectedModel: AIModelType;
@@ -56,7 +57,7 @@ const createProviderModel = (
   modelId:
     model?.modelId ||
     (provider === "deepseek"
-      ? "deepseek-chat"
+      ? "deepseek-flash"
       : provider === "gemini"
         ? "gemini-flash-latest"
         : ""),
@@ -70,7 +71,8 @@ const createProviderModel = (
           ? "https://ark.cn-beijing.volces.com/api/v3"
           : ""),
   apiKey: model?.apiKey || "",
-  supportsVision: model?.supportsVision ?? provider === "gemini",
+  supportsVision:
+    model?.supportsVision ?? (provider === "gemini" || provider === "deepseek"),
   showApiKey: model?.showApiKey ?? false,
   lastTestLatencyMs: model?.lastTestLatencyMs,
   lastTestedAt: model?.lastTestedAt,
@@ -288,7 +290,7 @@ export const useAIConfigStore = create<AIConfigState>()(
               id: "legacy-deepseek",
               name: "默认模型",
               apiKey: state.deepseekApiKey,
-              modelId: state.deepseekModelId || "deepseek-chat",
+              modelId: state.deepseekModelId || "deepseek-flash",
             }),
           ];
         }
@@ -348,7 +350,8 @@ export const useAIConfigStore = create<AIConfigState>()(
       }
     }),
     {
-      name: "ai-config-storage"
+      name: "ai-config-storage",
+      storage: desktopPersistStorage
     }
   )
 );

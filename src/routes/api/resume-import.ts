@@ -86,10 +86,20 @@ const createSystemInstruction = (language: string) => `你是一个专业的简�
 2. 如果某个字段不确定，使用空字符串或空数组。
 3. 请使用 ${language} 输出内容文本。
 4. description/details 字段输出字符串数组，每一项为一句可读内容。
+5. 如果简历页面中清晰可见候选人的证件照或头像，在顶层 photo 字段给出其在页面中的位置；如果有多张图，只选择候选人的主要头像，不要把公司 Logo、图标或证书图片当作头像。
+6. photo 的坐标相对于对应页面左上角，使用 0 到 1 的归一化比例。width/height 是头像框的宽高，不是右下角坐标。page 是从 1 开始的输入页面序号。没有明确头像时 present 必须为 false。
 
 JSON 结构：
 {
   "title": "简历标题",
+  "photo": {
+    "present": false,
+    "page": 1,
+    "x": 0,
+    "y": 0,
+    "width": 0,
+    "height": 0
+  },
   "basic": {
     "name": "",
     "title": "",
@@ -146,6 +156,10 @@ export const Route = createFileRoute("/api/resume-import")({
             images?: string[];
             locale?: string;
           };
+          const modelConfig = AI_MODEL_CONFIGS[modelType];
+          if (!modelConfig) {
+            return createImportErrorResponse("Invalid AI provider type");
+          }
 
           if (!apiKey || (!content && (!images || images.length === 0))) {
             return createImportErrorResponse("Missing API key or resume content/images");
@@ -190,9 +204,8 @@ export const Route = createFileRoute("/api/resume-import")({
             const result = await modelInstance.generateContent(inputParts);
             aiContent = result.response.text();
           } else {
-            const modelConfig = AI_MODEL_CONFIGS[modelType];
             const requestUrl = modelConfig.url(apiEndpoint);
-            if (!apiEndpoint || !requestUrl.startsWith("http")) {
+            if (!requestUrl.startsWith("http")) {
               return createImportErrorResponse("API Endpoint 配置无效，请填写类似 https://api.openai.com/v1 的地址。");
             }
 

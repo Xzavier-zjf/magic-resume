@@ -128,11 +128,12 @@
         "jsonTitle": "Import JSON",
         "jsonDescription": "Import an exported resume config file (.json)",
         "pdfTitle": "Import PDF",
-        "pdfDescription": "Use the configured OpenAI or Gemini vision model to generate structured resume data",
+        "pdfDescription": "Use a configured multimodal model to extract the resume and profile photo (DeepSeek: use deepseek-flash)",
         "importing": "Importing, please wait...",
         "geminiConfigRequired": "Please configure Gemini API Key and Model ID in AI settings first",
         "aiConfigRequired": "Please configure an available AI provider in AI settings first",
-        "visionModelRequired": "PDF import requires an OpenAI or Gemini model that supports image understanding",
+        "visionModelRequired": "PDF import requires a model that accepts image input (for example DeepSeek deepseek-flash, Gemini or OpenAI Vision)",
+        "avatarExtractFailed": "A profile photo was detected, but it could not be reliably cropped from the PDF pages. The import was cancelled and the original file was not modified. Retry or use a vision-capable model.",
         "pdfSuccess": "PDF imported successfully",
         "pdfError": "PDF import failed. Please check PDF content or AI provider configuration"
       },
@@ -241,6 +242,8 @@
         "currentModel": "Current Model",
         "selectModel": "Select Model",
         "getApiKey": "Get API Key",
+        "persistenceHint": "API keys stay in this computer's desktop user-data directory across restarts and in-place updates. They are never written into resume files or exposed to MCP.",
+        "visionSupport": "Multimodal model; supports PDF and profile-photo import through OpenAI Vision-compatible image input",
         "doubao": {
           "title": "Doubao",
           "description": "Get API key from Volcengine",
@@ -250,7 +253,8 @@
         "deepseek": {
           "title": "DeepSeek",
           "description": "Get API key from DeepSeek Platform",
-          "apiKey": "DeepSeek API Key"
+          "apiKey": "DeepSeek API Key",
+          "visionHint": "For PDF/profile-photo import, use a model that accepts image input (currently DeepSeek's official deepseek-flash) and enable multimodal support below. Text-only models such as deepseek-v4-pro cannot read PDF page images."
         },
         "openai": {
           "title": "OpenAI",

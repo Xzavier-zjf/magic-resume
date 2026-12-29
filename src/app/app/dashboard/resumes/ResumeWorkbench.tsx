@@ -26,6 +26,9 @@ import { AnimatedImportButton } from "./AnimatedImportButton";
 import {
     extractJsonContent,
     createResumeFromAIResult,
+    createResumeFromJsonImport,
+    cropAvatarFromPages,
+    type PdfRenderedPage,
     toStringArray
 } from "./utils";
 import pdfWorkerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
@@ -144,17 +147,7 @@ export const ResumeWorkbench = () => {
     const importResumeFromJson = async (file: File) => {
         const content = await file.text();
         const config = JSON.parse(content);
-        const now = new Date().toISOString();
-        const { generateUUID } = await import("@/utils/uuid");
-        const { initialResumeState } = await import("@/config/initialResumeData");
-
-        const newResume = {
-            ...initialResumeState,
-            ...config,
-            id: generateUUID(),
-            createdAt: now,
-            updatedAt: now,
-        };
+        const newResume = createResumeFromJsonImport(config);
         const resumeId = addResume(newResume);
         setActiveResume(resumeId);
         setIsImportDialogOpen(false);
@@ -162,7 +155,7 @@ export const ResumeWorkbench = () => {
         router.push(`/app/workbench/${resumeId}`);
     };
 
-    const extractImagesFromPdf = async (file: File) => {
+    const extractImagesFromPdf = async (file: File): Promise<PdfRenderedPage[]> => {
         const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
         const buffer = await file.arrayBuffer();
         const typedPdfjs = pdfjs as any;
@@ -173,7 +166,7 @@ export const ResumeWorkbench = () => {
             data: new Uint8Array(buffer),
         });
         const pdf = await loadingTask.promise;
-        const pageImages: string[] = [];
+        const pageImages: PdfRenderedPage[] = [];
         const totalPages = Math.min(pdf.numPages, MAX_PDF_IMPORT_PAGES);
 
         for (let pageNumber = 1; pageNumber <= totalPages; pageNumber += 1) {
@@ -197,7 +190,11 @@ export const ResumeWorkbench = () => {
             }).promise;
 
             const imageDataUrl = canvas.toDataURL("image/jpeg", PDF_IMAGE_QUALITY);
-            pageImages.push(imageDataUrl);
+            pageImages.push({
+                dataUrl: imageDataUrl,
+                width: canvas.width,
+                height: canvas.height,
+            });
 
             canvas.width = 0;
             canvas.height = 0;
@@ -253,8 +250,8 @@ export const ResumeWorkbench = () => {
         const modelId = providerModel?.modelId || fallbackModelId;
         const apiEndpoint = providerModel?.apiEndpoint || fallbackApiEndpoint;
 
-        const pdfImages = await extractImagesFromPdf(file);
-        if (pdfImages.length === 0) {
+        const pdfPages = await extractImagesFromPdf(file);
+        if (pdfPages.length === 0) {
             throw new Error("No extractable PDF pages");
         }
 
@@ -264,7 +261,7 @@ export const ResumeWorkbench = () => {
                 "Content-Type": "application/json",
             },
             body: JSON.stringify({
-                images: pdfImages,
+                images: pdfPages.map((page) => page.dataUrl),
                 apiKey,
                 apiEndpoint,
                 model: config.requiresModelId ? modelId : config.defaultModel,
@@ -306,7 +303,29 @@ export const ResumeWorkbench = () => {
         }
 
         const nameWithoutExt = file.name.replace(/\.[^.]+$/, "").trim();
-        const resume = createResumeFromAIResult(aiResume, nameWithoutExt);
+        let avatarDataUrl: string | null = null;
+        try {
+            avatarDataUrl = await cropAvatarFromPages(
+                aiResume?.photo ?? aiResume?.avatar,
+                pdfPages
+            );
+        } catch (error) {
+            console.error("Avatar extraction failed:", error);
+            throw new Error(t("dashboard.resumes.importDialog.avatarExtractFailed"));
+        }
+        if ((aiResume?.photo?.present || aiResume?.avatar?.present) && !avatarDataUrl) {
+            throw new Error(t("dashboard.resumes.importDialog.avatarExtractFailed"));
+        }
+        const resume = createResumeFromAIResult(
+            {
+                ...aiResume,
+                basic: {
+                    ...(aiResume.basic ?? {}),
+                    photo: avatarDataUrl ?? "",
+                },
+            },
+            nameWithoutExt
+        );
         const resumeId = addResume(resume);
         setActiveResume(resumeId);
         setIsImportDialogOpen(false);
@@ -325,8 +344,11 @@ export const ResumeWorkbench = () => {
             setIsImporting(true);
             await importResumeFromJson(file);
         } catch (error) {
-            console.error("Import JSON error:", error);
-            toast.error(t("dashboard.resumes.importError"));
+            const message = error instanceof Error ? error.message : String(error);
+            console.error("Import JSON error:", message);
+            toast.error(t("dashboard.resumes.importError"), {
+                description: message,
+            });
         } finally {
             setIsImporting(false);
         }

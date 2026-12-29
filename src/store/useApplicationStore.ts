@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { ApplicationRecord, ApplicationStatus } from "@/types/resume";
 import { generateUUID } from "@/utils/uuid";
+import { desktopPersistStorage } from "@/lib/desktopPreferenceStorage";
 
 interface ApplicationStore {
   applications: Record<string, ApplicationRecord>;
@@ -85,6 +86,7 @@ export const useApplicationStore = create<ApplicationStore>()(
     }),
     {
       name: "application-storage",
+      storage: desktopPersistStorage
     }
   )
 );
