@@ -34,11 +34,16 @@ const api: MagicResumeDesktopApi = {
     ipcRenderer.send("magic:flush-complete", requestId);
   },
   setLocale: (locale) => ipcRenderer.invoke("magic:set-locale", locale),
-  getPreference: (key) => ipcRenderer.sendSync("magic:get-preference", key),
+  getPreference: (key) => {
+    const result = ipcRenderer.sendSync("magic:get-preference", key);
+    return result && typeof result === "object" && "value" in result
+      ? result.value
+      : null;
+  },
   setPreference: (key, value) =>
-    ipcRenderer.sendSync("magic:set-preference", { key, value }),
+    ipcRenderer.sendSync("magic:set-preference", { key, value }) === true,
   removePreference: (key) =>
-    ipcRenderer.sendSync("magic:remove-preference", key)
+    ipcRenderer.sendSync("magic:remove-preference", key) === true
 };
 
 contextBridge.exposeInMainWorld("magicResumeDesktop", api);

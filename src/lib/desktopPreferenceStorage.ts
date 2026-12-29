@@ -23,11 +23,15 @@ const desktopStateStorage: StateStorage = {
   },
   setItem: (name, value) => {
     const api = typeof window !== "undefined" ? window.magicResumeDesktop : undefined;
-    api?.setPreference(name, value);
+    if (api && !api.setPreference(name, value)) {
+      console.error(`Unable to persist desktop preference: ${name}`);
+    }
   },
   removeItem: (name) => {
     const api = typeof window !== "undefined" ? window.magicResumeDesktop : undefined;
-    api?.removePreference(name);
+    if (api && !api.removePreference(name)) {
+      console.error(`Unable to remove desktop preference: ${name}`);
+    }
   }
 };
 

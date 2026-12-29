@@ -393,7 +393,7 @@ try {
   console.log("AI API key and DeepSeek vision settings survive a restart.");
   const preferenceFile = join(
     userDataDir,
-    "preferences",
+    "desktop-preferences",
     "ai-config-storage.json"
   );
   const preferenceFileContents = await readFile(preferenceFile, "utf8");

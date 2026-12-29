@@ -20,7 +20,9 @@ const getPreferencePath = (key: string) => {
   if (!DESKTOP_PREFERENCE_KEYS.has(key)) {
     throw new Error(`Unsupported desktop preference key: ${key}`);
   }
-  return join(app.getPath("userData"), "preferences", `${key}.json`);
+  // Do not use "preferences": Chromium already stores a file named
+  // "Preferences" in userData, and Windows paths are case-insensitive.
+  return join(app.getPath("userData"), "desktop-preferences", `${key}.json`);
 };
 
 export const readDesktopPreference = (key: string): string | null => {

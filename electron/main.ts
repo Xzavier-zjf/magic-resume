@@ -187,7 +187,12 @@ const registerIpc = () => {
       event.returnValue = null;
       return;
     }
-    event.returnValue = readDesktopPreference(String(key));
+    try {
+      event.returnValue = { value: readDesktopPreference(String(key)) };
+    } catch (error) {
+      console.error("Unable to read desktop preference:", error);
+      event.returnValue = null;
+    }
   });
 
   ipcMain.on(
@@ -200,8 +205,13 @@ const registerIpc = () => {
         event.returnValue = false;
         return;
       }
-      writeDesktopPreference(String(input?.key), String(input?.value ?? ""));
-      event.returnValue = true;
+      try {
+        writeDesktopPreference(String(input?.key), String(input?.value ?? ""));
+        event.returnValue = true;
+      } catch (error) {
+        console.error("Unable to write desktop preference:", error);
+        event.returnValue = false;
+      }
     }
   );
 
@@ -213,8 +223,13 @@ const registerIpc = () => {
       event.returnValue = false;
       return;
     }
-    removeDesktopPreference(String(key));
-    event.returnValue = true;
+    try {
+      removeDesktopPreference(String(key));
+      event.returnValue = true;
+    } catch (error) {
+      console.error("Unable to remove desktop preference:", error);
+      event.returnValue = false;
+    }
   });
 };
 

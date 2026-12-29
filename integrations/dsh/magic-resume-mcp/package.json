@@ -1,6 +1,6 @@
 {
   "name": "@local/magic-resume-mcp",
-  "version": "2.1.4",
+  "version": "2.1.5",
   "private": true,
   "type": "module",
   "description": "Connect the local Magic Resume workspace to DeepSeek Harness.",

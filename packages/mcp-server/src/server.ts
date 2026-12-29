@@ -6,7 +6,7 @@ import {
 import { ResumeService } from "./service";
 import { registerTools } from "./tools";
 
-export const MCP_SERVER_VERSION = "2.1.4";
+export const MCP_SERVER_VERSION = "2.1.5";
 
 export const createMagicResumeServer = (
   options: ResumeRepositoryOptions = {}
