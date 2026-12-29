@@ -405,6 +405,160 @@ try {
   }
   console.log("Stable desktop preference file verified:", preferenceFile);
 
+  // AI tailoring: paste a job description, reuse an existing resume's
+  // identity/media, and save a separate version. The model call is mocked.
+  let capturedGeneratePayload: any = null;
+  await page.route("**/api/resume-generate", async (route) => {
+    capturedGeneratePayload = route.request().postDataJSON();
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        ok: true,
+        resume: {
+          title: "模型标题",
+          basic: {
+            name: "模型编造的名字",
+            title: "高级后端工程师",
+            email: "invented@example.test"
+          },
+          education: [
+            {
+              school: "真实大学",
+              major: "计算机科学",
+              degree: "本科",
+              startDate: "2018",
+              endDate: "2022",
+              description: ["主修课程"]
+            }
+          ],
+          experience: [
+            {
+              company: "真实公司",
+              position: "工程师",
+              date: "2022 - 至今",
+              details: ["按岗位要求改写的真实经历"]
+            }
+          ],
+          projects: [
+            {
+              name: "真实项目",
+              role: "负责人",
+              date: "2024",
+              description: ["项目成果"]
+            }
+          ],
+          skills: ["TypeScript", "Node.js"],
+          selfEvaluation: ["能够快速定位问题"]
+        },
+        missingInformation: ["团队规模"]
+      })
+    });
+  });
+  await page.goto(`${new URL(page.url()).origin}/app/dashboard/generate`, {
+    waitUntil: "domcontentloaded",
+    timeout: 45_000
+  });
+  await page
+    .getByRole("heading", { name: "按招聘要求生成简历" })
+    .waitFor({ timeout: 30_000 });
+  await page.getByRole("combobox").first().click();
+  await page.getByRole("option", { name: "JSON Avatar Import" }).click();
+  await page.locator("#generate-company").fill("示例科技");
+  await page.locator("#generate-role").fill("高级后端工程师");
+  await page
+    .locator("#generate-jd")
+    .fill("岗位职责：负责后端服务。任职要求：熟悉 TypeScript、Node.js 与分布式系统。");
+  await page
+    .getByRole("button", { name: "AI 生成定制简历" })
+    .click();
+  await page.getByText("定制简历已生成", { exact: true }).waitFor({ timeout: 20_000 });
+  await page.getByText("团队规模", { exact: true }).waitFor({ timeout: 10_000 });
+  if (
+    !capturedGeneratePayload ||
+    capturedGeneratePayload.modelType !== "deepseek" ||
+    capturedGeneratePayload.model !== "deepseek-flash" ||
+    capturedGeneratePayload.apiKey !== aiKeySentinel ||
+    capturedGeneratePayload.targetRole !== "高级后端工程师" ||
+    !capturedGeneratePayload.jobDescription.includes("分布式系统") ||
+    capturedGeneratePayload.baseResume?.basic?.name !== "JSON Import User" ||
+    capturedGeneratePayload.baseResume?.basic?.photo !== undefined ||
+    JSON.stringify(capturedGeneratePayload).includes("data:image")
+  ) {
+    throw new Error(
+      `Tailored resume request was unexpected: ${JSON.stringify(
+        capturedGeneratePayload
+      ).slice(0, 500)}`
+    );
+  }
+  await page.getByRole("button", { name: "继续编辑简历" }).click();
+  await waitFor("the tailored resume to open in the workbench", async () =>
+    /\/app\/workbench\//.test(page!.url())
+  );
+  const variant = await waitFor(
+    "the tailored resume to reach the renderer",
+    async () => {
+      const raw = await page!.evaluate(() =>
+        localStorage.getItem("resume-storage")
+      );
+      if (!raw) return false;
+      const parsed = JSON.parse(raw);
+      return (
+        Object.values(parsed.state.resumes).find(
+          (resume: any) =>
+            resume.title === "示例科技 · 高级后端工程师" &&
+            resume.sourceResumeId === jsonResume.id
+        ) || false
+      );
+    },
+    30_000
+  );
+  if (
+    variant.id === jsonResume.id ||
+    variant.basic?.photo !== jsonResume.basic.photo ||
+    variant.basic?.name !== "JSON Import User" ||
+    variant.basic?.email !== jsonResume.basic?.email ||
+    variant.certificates?.[0]?.url !== jsonResume.basic.photo ||
+    variant.jobDescription?.includes("分布式系统") !== true ||
+    variant.skillContent?.includes("Node.js") !== true ||
+    variant.selfEvaluationContent?.includes("能够快速定位问题") !== true
+  ) {
+    throw new Error("Tailored resume did not preserve personal media or apply AI content.");
+  }
+  const persistedVariant = await waitFor(
+    "the tailored resume to be saved to the desktop repository",
+    async () => {
+      try {
+        const stored = await repository.get(variant.id);
+        return stored.basic.photo === jsonResume.basic.photo ? stored : false;
+      } catch {
+        return false;
+      }
+    },
+    20_000
+  );
+  if (
+    persistedVariant.basic.photo !== jsonResume.basic.photo ||
+    persistedVariant.certificates[0]?.url !== jsonResume.basic.photo ||
+    persistedVariant.sourceResumeId !== jsonResume.id
+  ) {
+    throw new Error("Tailored resume was not persisted with its photo and certificates.");
+  }
+  const sourceAfter = await repository.get(jsonResume.id);
+  if (
+    sourceAfter.targetRole ||
+    sourceAfter.basic.name !== "JSON Import User" ||
+    sourceAfter.basic.photo !== pdfResume.basic.photo
+  ) {
+    throw new Error("The source resume was modified while generating a tailored variant.");
+  }
+  await page.unroute("**/api/resume-generate");
+  await page.getByText("已本地保存", { exact: true }).first().waitFor({ timeout: 15_000 });
+  if ((await page.getByText("未备份", { exact: true }).count()) > 0) {
+    throw new Error("Desktop editor still shows the browser backup warning.");
+  }
+  console.log("AI tailoring reused identity/media, saved a new resume and kept the source intact.");
+
   const filteredErrors = rendererErrors.filter(
     (message) =>
       !/favicon|ERR_NAME_NOT_RESOLVED|fonts\.googleapis|fonts\.gstatic|Failed to load resource/i.test(

@@ -3,12 +3,14 @@ import {
   ResumeValidationError,
   RevisionConflictError,
   TemplateCatalog,
+  CURRENT_SCHEMA_VERSION,
   createBlankResume,
   createEntryId,
   isKnownTemplate,
   validateResume,
   type ResumeData
 } from "@magic-resume/core";
+import { randomUUID } from "node:crypto";
 
 type JsonObject = Record<string, unknown>;
 
@@ -176,6 +178,58 @@ export class ResumeService {
       );
     }
     return this.repository.create(resume);
+  }
+
+  /**
+   * Duplicates a stored resume into a new document for a specific job. The
+   * clone keeps the candidate's personal facts, profile photo, certificates,
+   * custom sections and layout; the source document is never modified.
+   * Media is preserved on disk but omitted from the tool response.
+   */
+  async createResumeVariant(input: {
+    sourceResumeId: string;
+    title?: string;
+    targetRole?: string;
+    jobDescription?: string;
+    versionName?: string;
+  }) {
+    const source = await this.repository.get(input.sourceResumeId);
+    const clone = structuredClone(source);
+    const now = new Date().toISOString();
+    const role = input.targetRole?.trim() || source.targetRole || "";
+    const versionName = input.versionName?.trim() || role || "";
+
+    clone.id = randomUUID();
+    clone.schemaVersion = CURRENT_SCHEMA_VERSION;
+    clone.revision = 0;
+    clone.createdAt = now;
+    clone.updatedAt = now;
+    clone.sourceResumeId = source.id;
+    clone.title =
+      input.title?.trim() ||
+      [source.title?.trim() || "Resume", role || versionName || "Variant"].join(
+        " · "
+      );
+    if (versionName) clone.versionName = versionName;
+    if (role) clone.targetRole = role;
+    // A previous application's JD must not leak into the new variant. Pass
+    // the new JD explicitly; otherwise start with an empty one.
+    clone.jobDescription = input.jobDescription?.trim() || undefined;
+    clone.analysisHistory = [];
+
+    const created = await this.repository.create(clone);
+    return {
+      ok: true,
+      sourceResumeId: source.id,
+      resume: sanitizeResume(created),
+      mediaPreserved: {
+        photo: Boolean(created.basic.photo),
+        certificates: created.certificates.filter((item) => Boolean(item.url))
+          .length
+      },
+      nextStep:
+        "Use update_resume on the new resume ID with the revision above to tailor experience, projects and skills to the job. Write only verified facts."
+    };
   }
 
   async updateResume(

@@ -42,20 +42,52 @@ export function EditorHeader({ isMobile }: EditorHeaderProps) {
 
   const [backupConfigured, setBackupConfigured] = useState<boolean | null>(null);
   const [backupPath, setBackupPath] = useState<string>("");
+  const [isDesktop, setIsDesktop] = useState(false);
 
   useEffect(() => {
+    const desktop = Boolean(window.magicResumeDesktop);
+    setIsDesktop(desktop);
+    if (desktop) {
+      // Desktop builds persist every change through the file-backed
+      // repository. Browser directory-handle backup does not apply there.
+      return;
+    }
+
+    let cancelled = false;
     const checkBackup = async () => {
       try {
         const handle = await getFileHandle("syncDirectory");
         const path = await getConfig("syncDirectoryPath");
+        if (cancelled) return;
         setBackupConfigured(!!handle);
         setBackupPath(path || "");
       } catch {
-        setBackupConfigured(false);
+        if (!cancelled) setBackupConfigured(false);
       }
     };
-    checkBackup();
+    const refresh = () => {
+      void checkBackup();
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") refresh();
+    };
+
+    refresh();
+    window.addEventListener("focus", refresh);
+    window.addEventListener("magic-resume:backup-directory-changed", refresh);
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener(
+        "magic-resume:backup-directory-changed",
+        refresh
+      );
+      document.removeEventListener("visibilitychange", handleVisibility);
+    };
   }, []);
+
+  const backupOk = isDesktop || backupConfigured === true;
 
   return (
     <motion.header
@@ -92,7 +124,7 @@ export function EditorHeader({ isMobile }: EditorHeaderProps) {
           </div>
 
           {/* Backup Status Badge */}
-          {backupConfigured !== null && (
+          {(isDesktop || backupConfigured !== null) && (
             <TooltipProvider delayDuration={100}>
               <Tooltip>
                 <TooltipTrigger asChild>
@@ -100,7 +132,7 @@ export function EditorHeader({ isMobile }: EditorHeaderProps) {
                     className={`
                       hidden md:flex items-center gap-1.5 px-2 py-1 rounded-md cursor-pointer
                       text-xs font-medium transition-colors ml-2
-                      ${backupConfigured
+                      ${backupOk
                         ? "text-emerald-600/80 hover:bg-emerald-100/50 dark:text-emerald-500/80 dark:hover:bg-emerald-900/30"
                         : "text-amber-600/80 hover:bg-amber-100/50 dark:text-amber-500/80 dark:hover:bg-amber-900/30"
                       }
@@ -110,10 +142,14 @@ export function EditorHeader({ isMobile }: EditorHeaderProps) {
                     transition={{ delay: 0.3, duration: 0.3 }}
                     onClick={() => router.push("/app/dashboard/settings")}
                   >
-                    {backupConfigured ? (
+                    {backupOk ? (
                       <>
                         <ShieldCheck className="w-4 h-4" />
-                        <span>{t("previewDock.backup.configured")}</span>
+                        <span>
+                          {isDesktop
+                            ? t("previewDock.backup.desktopSaved")
+                            : t("previewDock.backup.configured")}
+                        </span>
                       </>
                     ) : (
                       <>
@@ -131,7 +167,13 @@ export function EditorHeader({ isMobile }: EditorHeaderProps) {
                   </motion.div>
                 </TooltipTrigger>
                 <TooltipContent side="bottom" sideOffset={8} className="max-w-[240px]">
-                  {backupConfigured ? (
+                  {isDesktop ? (
+                    <div className="flex flex-col gap-0.5">
+                      <span className="text-xs font-medium">{t("previewDock.backup.desktopSaved")}</span>
+                      <span className="text-[10px] text-muted-foreground">{t("previewDock.backup.desktopSavedHint")}</span>
+                      <span className="text-[10px] text-muted-foreground">{t("previewDock.backup.desktopSettingsHint")}</span>
+                    </div>
+                  ) : backupConfigured ? (
                     <div className="flex flex-col gap-0.5">
                       <span className="text-xs font-medium">{t("previewDock.backup.configured")}</span>
                       <span className="text-[10px] text-muted-foreground truncate">{backupPath}</span>
@@ -171,4 +213,3 @@ export function EditorHeader({ isMobile }: EditorHeaderProps) {
     </motion.header>
   );
 }
-

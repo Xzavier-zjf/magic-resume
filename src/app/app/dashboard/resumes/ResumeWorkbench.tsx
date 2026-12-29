@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useTranslations, useLocale } from "@/i18n/compat/client";
 import { useRouter } from "@/lib/navigation";
-import { Plus, Settings, AlertCircle } from "lucide-react";
+import { Plus, Settings, AlertCircle, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -450,6 +450,14 @@ export const ResumeWorkbench = () => {
                     </h1>
                     <div className="flex items-center space-x-2">
                         <AnimatedImportButton onClick={() => setIsImportDialogOpen(true)} t={t} />
+                        <Button
+                            variant="outline"
+                            className="gap-2"
+                            onClick={() => router.push("/app/dashboard/generate")}
+                        >
+                            <Sparkles className="h-4 w-4" />
+                            {t("dashboard.generate.entry")}
+                        </Button>
                         <motion.div
                             whileHover={{ scale: 1.05 }}
                             whileTap={{ scale: 0.95 }}

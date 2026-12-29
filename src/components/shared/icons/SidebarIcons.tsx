@@ -98,6 +98,20 @@ export const IconAnalyze: React.FC<IconProps> = ({ size = 24, className, active 
   </svg>
 );
 
+// Generate: tailored resume with a magic wand / sparkle
+export const IconGenerate: React.FC<IconProps> = ({ size = 24, className, active }) => (
+  <svg width={size} height={size} viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg" className={className}>
+    <rect x="4" y="4" width="32" height="32" rx="6" fill="#7C3AED" />
+    <rect x="11" y="10" width="14" height="3" rx="1.5" fill="white" />
+    <rect x="11" y="17" width="11" height="3" rx="1.5" fill="white" fillOpacity="0.85" />
+    <rect x="11" y="24" width="14" height="3" rx="1.5" fill="white" fillOpacity="0.85" />
+    <path d="M29 17L30.4 21.1L34.5 22.5L30.4 23.9L29 28L27.6 23.9L23.5 22.5L27.6 21.1L29 17Z" fill="#FFD666" />
+    {active && (
+      <circle cx="32" cy="32" r="5" fill="#FF4D4F" stroke="white" strokeWidth="2" />
+    )}
+  </svg>
+);
+
 // Applications: Job pipeline board
 export const IconApplications: React.FC<IconProps> = ({ size = 24, className, active }) => (
   <svg width={size} height={size} viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg" className={className}>

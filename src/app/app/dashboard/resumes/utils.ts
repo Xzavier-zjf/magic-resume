@@ -289,6 +289,9 @@ export const createResumeFromAIResult = (result: any, fileName: string) => {
 
   const skillSource = result?.skillContent ?? result?.skills;
   const skillContent = toListHtml(skillSource);
+  const selfEvaluationSource =
+    result?.selfEvaluationContent ?? result?.selfEvaluation ?? result?.summary;
+  const selfEvaluationContent = toListHtml(selfEvaluationSource);
 
   return {
     ...initialResumeState,
@@ -355,6 +358,123 @@ export const createResumeFromAIResult = (result: any, fileName: string) => {
       }))
       .filter((item: any) => item.name || item.role || item.date || item.description),
     skillContent,
+    selfEvaluationContent,
     customData: {},
   };
+};
+
+/**
+ * Converts a stored resume into a text-only factual context for the model.
+ * Photos, certificates and other binary media never leave the device here.
+ */
+export const createResumeAIContext = (resume: ResumeData) => ({
+  title: resume.title,
+  targetRole: resume.targetRole,
+  basic: {
+    name: resume.basic.name,
+    title: resume.basic.title,
+    email: resume.basic.email,
+    phone: resume.basic.phone,
+    location: resume.basic.location,
+    employementStatus: resume.basic.employementStatus,
+    birthDate: resume.basic.birthDate,
+    customFields: (resume.basic.customFields || [])
+      .filter((field) => field.visible !== false)
+      .map((field) => ({ label: field.label, value: field.value }))
+  },
+  education: (resume.education || []).filter((item) => item.visible !== false),
+  experience: (resume.experience || []).filter((item) => item.visible !== false),
+  projects: (resume.projects || []).filter((item) => item.visible !== false),
+  skills: resume.skillContent,
+  selfEvaluation: resume.selfEvaluationContent,
+  customSections: Object.fromEntries(
+    Object.entries(resume.customData || {}).map(([key, items]) => [
+      key,
+      (items || []).filter((item) => item.visible !== false)
+    ])
+  )
+});
+
+/**
+ * Builds a new tailored resume variant. Personal identity, media and layout
+ * are preserved from the selected base resume; only textual content is
+ * replaced by the model's fact-grounded result.
+ */
+export const createTailoredResumeFromAIResult = (
+  baseResume: ResumeData | null | undefined,
+  result: any,
+  meta: {
+    company?: string;
+    targetRole: string;
+    jobDescription: string;
+    nowIso?: string;
+  }
+): ResumeData => {
+  const generated = createResumeFromAIResult(result, "");
+  const base = baseResume
+    ? structuredClone(baseResume)
+    : structuredClone(blankResumeState);
+  const nowIso = meta.nowIso ?? generated.createdAt;
+  const titleParts = [meta.company?.trim(), meta.targetRole.trim()].filter(Boolean);
+  const generatedBasic = generated.basic;
+  const baseBasic = base.basic;
+  const candidate = {
+    ...base,
+    id: generated.id,
+    schemaVersion: CURRENT_SCHEMA_VERSION,
+    revision: 0,
+    title: titleParts.join(" · ") || generated.title || "定制简历",
+    versionName: meta.targetRole.trim(),
+    targetRole: meta.targetRole.trim(),
+    jobDescription: meta.jobDescription.trim(),
+    sourceResumeId: baseResume?.id,
+    analysisHistory: [],
+    createdAt: nowIso,
+    updatedAt: nowIso,
+    templateId: baseResume?.templateId ?? generated.templateId ?? "classic",
+    basic: {
+      ...generatedBasic,
+      // Keep the base resume's verified identity and contact details.
+      ...(baseResume?.basic ?? {}),
+      // The positioning headline follows the target role, but only when the
+      // base resume exists or the model actually inferred one from notes.
+      title:
+        generatedBasic.title ||
+        meta.targetRole.trim() ||
+        baseBasic.title ||
+        "",
+      photo: baseResume?.basic.photo ?? "",
+      photoConfig: baseResume?.basic.photoConfig ?? generatedBasic.photoConfig,
+      customFields: (baseResume?.basic.customFields ?? []) as typeof generatedBasic.customFields
+    },
+    education: Array.isArray(result?.education)
+      ? generated.education
+      : base.education ?? [],
+    experience: Array.isArray(result?.experience)
+      ? generated.experience
+      : base.experience ?? [],
+    projects: Array.isArray(result?.projects)
+      ? generated.projects
+      : base.projects ?? [],
+    certificates: baseResume?.certificates ?? [],
+    customData: baseResume?.customData ?? {},
+    skillContent: generated.skillContent || base.skillContent || "",
+    selfEvaluationContent:
+      generated.selfEvaluationContent || base.selfEvaluationContent || "",
+    menuSections:
+      baseResume?.menuSections?.length
+        ? base.menuSections
+        : generated.menuSections,
+    activeSection: "basic",
+    draggingProjectId: null,
+    globalSettings: baseResume?.globalSettings ?? generated.globalSettings
+  };
+  const parsed = ResumeDataSchema.safeParse(candidate);
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    throw new Error(
+      `Unable to build tailored resume at ${issue?.path.join(".") || "root"}: ${issue?.message || "schema error"}`
+    );
+  }
+  return parsed.data as ResumeData;
 };

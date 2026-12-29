@@ -12,7 +12,7 @@ Download the latest installer from:
 2. Verify its SHA-256 with the attached `SHA256SUMS.txt`:
 
    ```powershell
-   Get-FileHash .\Magic-Resume-Setup-2.1.5-x64.exe -Algorithm SHA256
+   Get-FileHash .\Magic-Resume-Setup-2.2.0-x64.exe -Algorithm SHA256
    ```
 
 3. Run the installer. It installs per user (no administrator elevation is requested) and creates a desktop and Start-menu shortcut.
@@ -35,6 +35,8 @@ Releases from v2.1.0 onward keep the same Windows application identifier, produc
 - The desktop app watches only its own selected directory. If another tool writes compatible resume JSON there, the desktop view refreshes; if both sides edit the same resume at once, the repository revision check prevents silent overwrite: your local edits are saved as a new **conflict copy** and the external version is reloaded.
 - **Export** uses the existing native JSON, Markdown/PDF browser export; Electron shows a Save dialog for downloads.
 - **PDF import** uses PDF.js to render the first three pages and sends them to the configured multimodal model. The model also identifies the profile-photo rectangle, and the desktop app crops that rectangle from the locally rendered page into `basic.photo`. JSON import preserves an exported avatar and certificate images exactly. If the model reports an avatar but its coordinates cannot be cropped safely, the import is cancelled with an actionable error instead of creating an avatar-less resume.
+- **AI tailored resume** (**AI 定制简历** in the sidebar, or **按岗位定制简历** on the resumes page) takes a pasted job description plus target role and generates a new resume version. Pick an existing resume to reuse name, contact details, profile photo, certificates, custom sections and layout; text-only facts are sent to the configured AI provider and media never leaves the device. With no existing resume, real details can be pasted into the notes field instead. The new version is saved as a separate resume with `sourceResumeId`, target role and JD; the original is unchanged, and missing information is listed instead of invented.
+- **Editor backup badge**: the amber browser "未备份" badge refers to the web build's browser directory-handle backup and never applies to the desktop file repository. In the desktop app the editor header shows **已本地保存** instead; the badged state in the web build refreshes when you return to the editor, focus the window or change the backup folder in Settings.
 - **AI settings and API keys** are saved in the stable Electron user-data directory as file-backed desktop preferences (`desktop-preferences/ai-config-storage.json`), not in the random-port page origin and not in resume files. They survive app restarts, in-place overwrite installs and resume data-directory changes. Keys are never shared with MCP or other Agents. Existing pre-v2.1.4 desktop keys could not persist across the random-port restart and must be entered once after upgrading; subsequent restarts and upgrades keep them.
 - For PDF/profile-photo import, use a model that accepts image input and enable multimodal support in AI settings. DeepSeek's current official vision model is `deepseek-flash`; text-only models such as `deepseek-v4-pro` cannot read PDF page images.
 - The old browser **Sync Directory** card is hidden in the desktop app because the native file repository replaces it. Browser resume localStorage is not read by the desktop app.

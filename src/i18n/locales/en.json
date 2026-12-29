@@ -105,6 +105,7 @@
     "sidebar": {
       "appName": "Magic Resume",
       "resumes": "Resumes",
+      "generate": "AI Resume Builder",
       "analyze": "Role Analysis",
       "applications": "Applications",
       "settings": "Settings",
@@ -269,6 +270,59 @@
           "apiKey": "Gemini API Key",
           "modelId": "Gemini Model ID"
         }
+      }
+    },
+    "generate": {
+      "kicker": "AI job tailoring",
+      "title": "Generate a resume for a job",
+      "description": "Paste the responsibilities and requirements from a job posting (for example BOSS Zhipin or Zhaopin). Pick an existing resume as your personal profile; AI keeps your photo, contact details and real experience, and creates a new version for this role without changing the original.",
+      "form": {
+        "title": "Role and personal profile",
+        "baseResume": "Reuse personal information from an existing resume",
+        "basePlaceholder": "Select a resume",
+        "noBase": "No existing resume (build from my notes below)",
+        "baseHint": "Name, contact details, photo, education, experience and projects are reused. Photos and certificate images stay on this device and are never sent to the model.",
+        "company": "Target company (optional)",
+        "companyPlaceholder": "e.g. Acme Technology Ltd.",
+        "targetRole": "Target role",
+        "targetRolePlaceholder": "e.g. QA Engineer, Java Backend Engineer",
+        "jobDescription": "Job posting / requirements",
+        "jdPlaceholder": "Copy the responsibilities and requirements from the job posting and paste them here",
+        "notes": "Additional personal facts and experience",
+        "notesPlaceholder": "First time without an old resume? Paste your real experience, skills, education and contact details. With an old resume, add projects, technologies or achievements you want to emphasize.",
+        "privacy": "The text of the selected resume and the job posting are sent to the AI provider you configured. AI will not invent experience, dates or metrics you did not provide; missing information is listed separately."
+      },
+      "actions": {
+        "generate": "Generate tailored resume",
+        "generating": "Tailoring your resume…"
+      },
+      "toast": {
+        "required": "Please fill in the target role and job requirements (JD)",
+        "sourceRequired": "Select an existing resume, or describe your experience in the notes",
+        "aiRequired": "Configure an AI provider first",
+        "success": "A new tailored resume was created. The original was not changed.",
+        "failed": "Failed to generate the tailored resume",
+        "missing": "These details were not found in your profile; please add them"
+      },
+      "aiNotice": "No usable AI provider is configured. Enter an API key and model first.",
+      "aiGo": "Configure AI",
+      "entry": "Tailor resume to a job",
+      "selection": {
+        "title": "Current selection",
+        "jdChars": "Job requirements: {count} characters"
+      },
+      "result": {
+        "title": "Tailored resume created",
+        "description": "The new version was saved as a separate resume and the original was not changed. Review the missing details below and add only real facts.",
+        "missingTitle": "Real information you need to add",
+        "open": "Continue editing"
+      },
+      "tips": {
+        "title": "How to tailor it quickly",
+        "step1": "Pick an existing resume to reuse your name, contact details, photo and experience. First time here? Paste your real experience in the notes instead.",
+        "step2": "Copy the responsibilities and requirements from the job posting and paste them into the job requirements field.",
+        "step3": "Click generate. AI adjusts emphasis and wording for the role and saves a new version without changing the original.",
+        "note": "AI will not invent experience, dates or metrics you did not provide. Missing items are listed for you to fill in."
       }
     },
     "analyze": {
@@ -510,7 +564,10 @@
     "backup": {
       "configured": "Backed up",
       "notConfigured": "Not backed up",
-      "clickToConfigure": "Click to configure"
+      "clickToConfigure": "Click to configure",
+      "desktopSaved": "Saved locally",
+      "desktopSavedHint": "This resume is stored in the local data directory and changes are saved to disk automatically without browser folder permission.",
+      "desktopSettingsHint": "Click to view the data storage location"
     }
   },
   "workbench": {

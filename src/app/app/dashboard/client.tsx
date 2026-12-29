@@ -3,6 +3,7 @@ import {
   IconAI,
   IconAnalyze,
   IconApplications,
+  IconGenerate,
   IconResumes,
   IconSettings,
   IconTemplates,
@@ -45,6 +46,11 @@ const DashboardLayout = ({ children }: { children: React.ReactNode }) => {
       title: t("sidebar.resumes"),
       url: "/app/dashboard/resumes",
       icon: IconResumes,
+    },
+    {
+      title: t("sidebar.generate"),
+      url: "/app/dashboard/generate",
+      icon: IconGenerate,
     },
     {
       title: t("sidebar.analyze"),

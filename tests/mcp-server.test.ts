@@ -50,6 +50,7 @@ describe("Magic Resume MCP over stdio", () => {
     expect(tools.tools.map((tool) => tool.name).sort()).toEqual(
       [
         "create_resume",
+        "create_resume_variant",
         "export_resume",
         "get_resume",
         "list_resumes",
@@ -281,5 +282,111 @@ describe("Magic Resume MCP over stdio", () => {
     const onDisk = await repo.get(stored.id);
     expect(onDisk.basic.photo).toBe("data:image/png;base64,TOP_SECRET_PHOTO");
     expect(onDisk.certificates[0].url).toBe("data:image/png;base64,TOP_SECRET_CERT");
+  });
+
+  it("creates a tailored variant that preserves media without changing the source resume", async () => {
+    const repo = new ResumeRepository({ dataDir });
+    const created = createBlankResume({
+      title: "Base resume",
+      locale: "en",
+      basic: {
+        name: "Ada",
+        email: "ada@example.test",
+        photo: "data:image/png;base64,TOP_SECRET_PHOTO"
+      }
+    });
+    created.targetRole = "Backend Engineer";
+    created.jobDescription = "Old job description";
+    created.certificates = [
+      { id: "cert-1", url: "data:image/png;base64,TOP_SECRET_CERT", width: 60 }
+    ];
+    created.experience = [
+      {
+        id: "exp-1",
+        company: "Engine Lab",
+        position: "Software Engineer",
+        date: "2022 - Present",
+        details: "<ul><li>Built local-first services.</li></ul>",
+        visible: true
+      }
+    ];
+    created.customData = {
+      portfolio: [
+        {
+          id: "custom-1",
+          title: "Portfolio",
+          subtitle: "",
+          dateRange: "2025",
+          description: "Keep this custom section",
+          visible: true
+        }
+      ]
+    };
+    const stored = await repo.create(created);
+    const updatedSource = await call("update_resume", {
+      id: stored.id,
+      expectedRevision: 0,
+      patch: { basic: { name: "Ada Lovelace" } }
+    });
+    expect(updatedSource.ok).toBe(true);
+
+    const variant = await call("create_resume_variant", {
+      sourceResumeId: stored.id,
+      targetRole: "Senior Backend Engineer",
+      jobDescription: "New job description"
+    });
+    expect(variant.ok).toBe(true);
+    expect(variant.sourceResumeId).toBe(stored.id);
+    expect(variant.resume.id).not.toBe(stored.id);
+    expect(variant.resume.revision).toBe(0);
+    expect(variant.resume.sourceResumeId).toBe(stored.id);
+    expect(variant.resume.title).toContain("Senior Backend Engineer");
+    expect(variant.resume.targetRole).toBe("Senior Backend Engineer");
+    expect(variant.resume.jobDescription).toBe("New job description");
+    expect(variant.resume.analysisHistory).toEqual([]);
+    expect(variant.resume.basic.name).toBe("Ada Lovelace");
+    expect(variant.resume.basic.email).toBe("ada@example.test");
+    expect(variant.resume.basic.photo).toBeUndefined();
+    expect(variant.resume.basic.hasPhoto).toBe(true);
+    expect(variant.resume.certificates[0].hasImage).toBe(true);
+    expect(variant.resume.experience[0].id).toBe("exp-1");
+    expect(variant.resume.customData.portfolio[0].description).toBe(
+      "Keep this custom section"
+    );
+    expect(variant.mediaPreserved).toEqual({ photo: true, certificates: 1 });
+    const serialized = JSON.stringify(variant);
+    expect(serialized).not.toContain("TOP_SECRET_PHOTO");
+    expect(serialized).not.toContain("TOP_SECRET_CERT");
+
+    const cloneOnDisk = await repo.get(variant.resume.id);
+    expect(cloneOnDisk.basic.photo).toBe("data:image/png;base64,TOP_SECRET_PHOTO");
+    expect(cloneOnDisk.certificates[0].url).toBe(
+      "data:image/png;base64,TOP_SECRET_CERT"
+    );
+
+    const sourceOnDisk = await repo.get(stored.id);
+    expect(sourceOnDisk.revision).toBe(1);
+    expect(sourceOnDisk.targetRole).toBe("Backend Engineer");
+    expect(sourceOnDisk.jobDescription).toBe("Old job description");
+    expect(sourceOnDisk.basic.name).toBe("Ada Lovelace");
+
+    // The new variant is a normal editable resume at revision 0.
+    const tailored = await call("update_resume", {
+      id: variant.resume.id,
+      expectedRevision: 0,
+      patch: { skillContent: "<ul><li>Distributed systems</li></ul>" }
+    });
+    expect(tailored.ok).toBe(true);
+    expect(tailored.resume.revision).toBe(1);
+    expect((await repo.get(variant.resume.id)).basic.photo).toBe(
+      "data:image/png;base64,TOP_SECRET_PHOTO"
+    );
+
+    // Omitting a JD clears the previous application's JD in the clone.
+    const second = await call("create_resume_variant", {
+      sourceResumeId: stored.id
+    });
+    expect(second.resume.jobDescription).toBeUndefined();
+    expect(second.resume.targetRole).toBe("Backend Engineer");
   });
 });

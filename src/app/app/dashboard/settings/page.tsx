@@ -73,6 +73,9 @@ const SettingsPage = () => {
         await storeFileHandle("syncDirectory", handle);
         await storeConfig("syncDirectoryPath", path);
         await syncResumesFromDirectory(updateResumeFromFile);
+        window.dispatchEvent(
+          new Event("magic-resume:backup-directory-changed")
+        );
       }
     } catch (error) {
       console.error("Error selecting directory:", error);
@@ -86,6 +89,9 @@ const SettingsPage = () => {
       // Clear from IndexedDB
       await storeFileHandle("syncDirectory", null as any);
       await storeConfig("syncDirectoryPath", "");
+      window.dispatchEvent(
+        new Event("magic-resume:backup-directory-changed")
+      );
     } catch (error) {
       console.error("Error removing directory:", error);
     }

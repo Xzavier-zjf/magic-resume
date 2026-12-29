@@ -35,6 +35,10 @@ The MCP package and the Windows desktop app are distributed and installed separa
 
    > 先用 list_templates 看模板，然后根据我下面提供的信息创建一份中文简历并逐项写入。不要编造公司、时间或数据。写完后调用 validate_resume，把需要我补充的内容列出来。
 
+   To tailor an existing resume to a job posting, ask the Agent to reuse your profile and keep the original untouched:
+
+   > 先用 list_resumes 找到我的基础简历，再根据下面这份招聘要求（JD）调用 create_resume_variant 新建一个岗位定制版本，然后在新版本上用 update_resume 调整经历、项目和技能的侧重点。只使用基础简历和我在下面提供的真实信息，不要编造经历、时间或数据，原简历不要修改。
+
 The server works whether or not the desktop app is running. The desktop app watches only the folder selected in its own settings. **MCP does not read or change the desktop app's custom-directory preference.** To use both tools on the same custom folder, configure that absolute folder separately in both places:
 
 ```powershell
@@ -114,6 +118,7 @@ This repository includes an optional configuration-only bundle at `integrations/
 | `get_resume` | Read the editable content and `revision` of one resume. Profile photos and certificate images are omitted; only `hasPhoto` / `hasImage` flags are returned. |
 | `list_templates` | Return valid template IDs and names. |
 | `create_resume` | Create a blank localized resume with generated UUID, timestamps, revision `0` and standard sections. Optional verified contact/basic fields are accepted. |
+| `create_resume_variant` | Copy an existing resume into a new tailored version for a job. Preserves personal information, profile photo, certificate images, custom sections and layout; the copy gets a new ID at revision `0`, sets `sourceResumeId`, accepts `targetRole`/`jobDescription`/`versionName`/`title`, and clears the old analysis history. Media stays on disk and is omitted from the response. The source resume is never modified. |
 | `update_resume` | Apply a partial update using the expected `revision`. See overwrite and conflict rules below. |
 | `validate_resume` | Return structural errors, warnings and informational suggestions. |
 | `export_resume` | Write native JSON or rendered Markdown to the `exports` directory and return its absolute path. |
@@ -129,6 +134,17 @@ There is intentionally **no delete tool**. PDF and final page-count checks are d
 - `basic` is merged field by field. `photo`, `photoConfig`, certificate images, and unknown fields in unmodified sections are preserved. The tool does not accept image uploads.
 - Successful updates validate content and increment `revision`; an invalid update is rejected without writing.
 - Profile photos, certificate images and provider API keys are never exposed by the MCP tools.
+
+### Tailoring a resume to a job (MCP)
+
+MCP does not call a model itself. The connected Agent does the reasoning and writing. A reliable tailoring flow is:
+
+1. `list_resumes` and `get_resume` on the candidate's base resume. The Agent receives text facts only; photos and certificates are represented by flags.
+2. `create_resume_variant` with `sourceResumeId`, the job's `targetRole` and the pasted `jobDescription`. This creates a separate resume with the candidate's verified identity, media and layout intact. The original is unchanged.
+3. `get_resume` on the new ID, then `update_resume` with the returned revision to reorder and rewrite experience, projects and skills for the job. Keep all facts truthful; list job requirements the resume cannot support instead of inventing them.
+4. `validate_resume` and `export_resume` as usual. Final PDF layout and page count are checked in the desktop app.
+
+If no base resume exists yet, the Agent should first collect the candidate's real details with `create_resume` and `update_resume`, then create a variant for each job posting. Resumes created or changed through MCP are picked up by the desktop app only when both tools intentionally point at the same data directory; MCP never reads the desktop directory preference.
 
 ### Errors
 

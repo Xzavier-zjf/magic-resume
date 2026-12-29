@@ -1,0 +1,225 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { AI_MODEL_CONFIGS, type AIModelType } from "@/config/ai";
+import {
+  formatGeminiErrorMessage,
+  getGeminiModelInstance
+} from "@/lib/server/gemini";
+
+const parseJsonPayload = (content: string) => {
+  const text = content.trim().replace(/^```(?:json)?/i, "").replace(/```$/i, "").trim();
+  try {
+    return JSON.parse(text);
+  } catch {}
+  const objectMatch = text.match(/\{[\s\S]*\}/);
+  if (objectMatch?.[0]) {
+    try {
+      return JSON.parse(objectMatch[0]);
+    } catch {}
+  }
+  return null;
+};
+
+const parseUpstreamError = (raw: string, fallback: string) => {
+  const text = raw.trim();
+  if (/^<!doctype html/i.test(text) || /^<html/i.test(text)) return fallback;
+  try {
+    const data = JSON.parse(text) as {
+      error?: { message?: string } | string;
+      message?: string;
+    };
+    if (typeof data.error === "string") return data.error;
+    return data.error?.message || data.message || fallback;
+  } catch {
+    return text || fallback;
+  }
+};
+
+const buildSystemInstruction = (language: string) => `你是一名资深求职简历顾问。用户提供一个或多个已有简历中的个人事实（baseResume）、额外个人说明（notes），以及目标公司和岗位 JD。请在不虚构事实的前提下，生成一份针对该岗位定制的完整简历。
+
+强约束：
+1. 只能使用 baseResume 和 notes 中明确提供的事实。禁止编造公司、职位、任职时间、学历、学校、证书、技术栈、项目、量化指标或联系方式。
+2. 可以改写措辞、调整重点和顺序、压缩不相关内容，使经历、项目和技能更匹配岗位 JD。工作、教育、项目等真实条目不得凭空新增；如果缺少 JD 要求的信息，请放入顶层 missingInformation 数组，不要补造。
+3. 保留 baseResume 中已有的姓名、联系方式、教育和真实经历；除非 notes 提供了更好的表述，否则不要清空这些字段。
+4. 使用 ${language} 输出内容文本。
+5. 只输出一个合法 JSON 对象，不要 Markdown、解释或代码块。
+
+输出结构：
+{
+  "title": "面向岗位的简历标题",
+  "basic": {
+    "name": "",
+    "title": "目标岗位或专业定位",
+    "email": "",
+    "phone": "",
+    "location": "",
+    "employementStatus": "",
+    "birthDate": ""
+  },
+  "education": [
+    { "school": "", "major": "", "degree": "", "startDate": "", "endDate": "", "gpa": "", "description": ["", ""] }
+  ],
+  "experience": [
+    { "company": "", "position": "", "date": "", "details": ["", ""] }
+  ],
+  "projects": [
+    { "name": "", "role": "", "date": "", "description": ["", ""], "link": "", "linkLabel": "" }
+  ],
+  "skills": ["", ""],
+  "selfEvaluation": ["", ""],
+  "missingInformation": ["JD 需要但个人资料中缺少的信息，若没有则为空数组"]
+}`;
+
+export const Route = createFileRoute("/api/resume-generate")({
+  server: {
+    handlers: {
+      POST: async ({ request }) => {
+        try {
+          const body = await request.json();
+          const {
+            apiKey,
+            model,
+            modelType = "deepseek",
+            apiEndpoint,
+            baseResume,
+            notes,
+            company,
+            targetRole,
+            jobDescription,
+            locale
+          } = body as {
+            apiKey?: string;
+            model?: string;
+            modelType?: AIModelType;
+            apiEndpoint?: string;
+            baseResume?: Record<string, unknown>;
+            notes?: string;
+            company?: string;
+            targetRole?: string;
+            jobDescription?: string;
+            locale?: string;
+          };
+
+          const modelConfig = AI_MODEL_CONFIGS[modelType];
+          if (!modelConfig) {
+            return Response.json({ ok: false, error: "无效的 AI 服务商。" }, { status: 400 });
+          }
+          if (!apiKey || !model) {
+            return Response.json(
+              { ok: false, error: "请先在 AI 服务商中配置 API Key 和模型 ID。" },
+              { status: 400 }
+            );
+          }
+          if (!targetRole?.trim() || !jobDescription?.trim()) {
+            return Response.json(
+              { ok: false, error: "请填写目标岗位和招聘要求（JD）。" },
+              { status: 400 }
+            );
+          }
+          if (!baseResume && !notes?.trim()) {
+            return Response.json(
+              {
+                ok: false,
+                error: "请选择一份已有简历作为资料库，或在补充说明中填写你的真实经历与技能。"
+              },
+              { status: 400 }
+            );
+          }
+
+          const systemInstruction = buildSystemInstruction(locale === "en" ? "English" : "Chinese");
+          const userContent = [
+            `目标公司：${company?.trim() || "未填写"}`,
+            `目标岗位：${targetRole.trim()}`,
+            `招聘要求 / JD：\n${jobDescription.trim()}`,
+            notes?.trim() ? `用户补充的个人事实：\n${notes.trim()}` : "",
+            baseResume
+              ? `已有简历事实（仅用于复用与改写，禁止编造其中没有的事实）：\n${JSON.stringify(baseResume, null, 2)}`
+              : "未提供已有简历；只能依据用户补充的个人事实生成。"
+          ]
+            .filter(Boolean)
+            .join("\n\n");
+
+          let aiContent = "";
+          if (modelType === "gemini") {
+            const geminiModel = getGeminiModelInstance({
+              apiKey,
+              model,
+              systemInstruction,
+              generationConfig: {
+                temperature: 0.25,
+                responseMimeType: "application/json"
+              }
+            });
+            const result = await geminiModel.generateContent(userContent);
+            aiContent = result.response.text();
+          } else {
+            const requestUrl = modelConfig.url(apiEndpoint);
+            if (!requestUrl.startsWith("http")) {
+              return Response.json(
+                { ok: false, error: "API Endpoint 配置无效。" },
+                { status: 400 }
+              );
+            }
+            const response = await fetch(requestUrl, {
+              method: "POST",
+              headers: modelConfig.headers(apiKey),
+              body: JSON.stringify({
+                model: modelConfig.requiresModelId ? model : modelConfig.defaultModel,
+                temperature: 0.25,
+                response_format: { type: "json_object" },
+                messages: [
+                  { role: "system", content: systemInstruction },
+                  { role: "user", content: userContent }
+                ]
+              })
+            });
+            const raw = await response.text();
+            if (!response.ok) {
+              return Response.json(
+                {
+                  ok: false,
+                  error: parseUpstreamError(
+                    raw,
+                    `AI 服务商请求失败：${response.status} ${response.statusText}`
+                  )
+                },
+                { status: response.status }
+              );
+            }
+            const data = raw ? JSON.parse(raw) : {};
+            aiContent = data?.choices?.[0]?.message?.content || "";
+          }
+
+          const parsed = aiContent ? parseJsonPayload(aiContent) : null;
+          if (!parsed || typeof parsed !== "object") {
+            return Response.json(
+              { ok: false, error: "AI 未返回有效的简历 JSON。" },
+              { status: 502 }
+            );
+          }
+          return Response.json({
+            ok: true,
+            resume: parsed,
+            missingInformation: Array.isArray(parsed.missingInformation)
+              ? parsed.missingInformation
+                  .map((item: unknown) => String(item || "").trim())
+                  .filter(Boolean)
+                  .slice(0, 20)
+              : []
+          });
+        } catch (error) {
+          console.error("Resume generation error:", error);
+          return Response.json(
+            {
+              ok: false,
+              error:
+                error instanceof Error
+                  ? error.message
+                  : formatGeminiErrorMessage(error)
+            },
+            { status: 500 }
+          );
+        }
+      }
+    }
+  }
+});

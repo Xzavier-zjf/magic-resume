@@ -70,6 +70,8 @@ pnpm dev
 This fork also ships a local-first Windows desktop app and a stdio MCP server that let your own Agent write structured resumes.
 
 - Download the Windows installer and MCP package from [GitHub Releases](https://github.com/Xzavier-zjf/magic-resume/releases).
+- Both the web app and the desktop app include an **AI resume builder for a job**: paste the responsibilities and requirements from a posting (for example BOSS Zhipin or Zhaopin), choose an existing resume as your profile, and AI keeps your name, contact details, photo, education and real experience while adjusting emphasis and wording for the role. It saves a new tailored version and never changes the original. With no old resume yet, paste your real details into the notes field and generate from those. Missing information is listed separately; experience, dates and metrics are never invented.
+- Pick an existing resume to reuse personal information: profile photo, photo settings, certificate images, custom fields, custom sections and template styling are preserved in the tailored version; only textual content is rewritten.
 - Read [Windows desktop guide](./docs/desktop.md) for installation, local storage, backups, conflict handling, browser-data migration and unsigned-build notes.
 - Read [MCP guide](./docs/mcp.md) for Claude Desktop, Codex, Cursor and VS Code configuration and the available tools.
 

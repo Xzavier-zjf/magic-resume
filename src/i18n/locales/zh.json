@@ -106,6 +106,7 @@
     "sidebar": {
       "appName": "魔方简历",
       "resumes": "我的简历",
+      "generate": "AI 定制简历",
       "analyze": "岗位分析",
       "applications": "投递看板",
       "settings": "通用设置",
@@ -270,6 +271,59 @@
           "apiKey": "Gemini API Key",
           "modelId": "Gemini 模型 ID"
         }
+      }
+    },
+    "generate": {
+      "kicker": "AI 岗位定制",
+      "title": "按招聘要求生成简历",
+      "description": "粘贴 BOSS 直聘、智联招聘等平台的岗位职责和任职要求，选择一份已有简历作为个人资料库。AI 会保留你的头像、联系方式和真实经历，生成一份面向该岗位的新版本，不会修改原简历。",
+      "form": {
+        "title": "岗位与个人资料",
+        "baseResume": "复用已有简历中的个人信息",
+        "basePlaceholder": "选择一份简历",
+        "noBase": "不使用已有简历（根据下方个人说明生成）",
+        "baseHint": "会复用姓名、联系方式、头像、教育背景、工作经历和项目。照片和证书图片只在本地保留，不会发送给模型。",
+        "company": "目标公司（选填）",
+        "companyPlaceholder": "例如：某科技有限公司",
+        "targetRole": "目标岗位",
+        "targetRolePlaceholder": "例如：测试工程师、Java 后端工程师",
+        "jobDescription": "招聘要求 / JD",
+        "jdPlaceholder": "从招聘平台复制岗位职责和任职要求并粘贴到这里",
+        "notes": "补充个人信息与经历",
+        "notesPlaceholder": "首次使用没有旧简历时，请粘贴你的真实经历、技能、学历和联系方式；有旧简历时可填写特别想强调的项目、技术或业绩。",
+        "privacy": "生成时会把所选简历的文字内容和招聘要求发送到你配置的 AI 服务商。没有提供的经历、时间、指标不会由 AI 编造；缺失信息会单独提示。"
+      },
+      "actions": {
+        "generate": "AI 生成定制简历",
+        "generating": "AI 正在定制简历…"
+      },
+      "toast": {
+        "required": "请填写目标岗位和招聘要求（JD）",
+        "sourceRequired": "请选择已有简历，或在补充说明中填写个人经历",
+        "aiRequired": "请先配置 AI 服务商",
+        "success": "已生成新的定制简历版本，原简历未被修改",
+        "failed": "生成定制简历失败",
+        "missing": "以下信息在个人资料中未找到，请补充"
+      },
+      "aiNotice": "尚未配置可用的 AI 服务商，请先填写 API Key 和模型。",
+      "aiGo": "去配置 AI",
+      "entry": "按岗位定制简历",
+      "selection": {
+        "title": "当前选择",
+        "jdChars": "招聘要求 {count} 字"
+      },
+      "result": {
+        "title": "定制简历已生成",
+        "description": "新版本已保存为独立简历，原简历没有改动。请查看以下缺失信息并补充真实内容。",
+        "missingTitle": "需要你补充的真实信息",
+        "open": "继续编辑简历"
+      },
+      "tips": {
+        "title": "如何快速生成",
+        "step1": "选择一份已有简历复用姓名、联系方式、头像和经历；第一次使用没有简历，也可以直接在补充说明中粘贴真实经历。",
+        "step2": "从 BOSS 直聘、智联招聘等平台复制岗位职责与任职要求，填到招聘要求里。",
+        "step3": "点击生成，AI 会按岗位调整重点和措辞，另存为新版本；原简历不会被修改。",
+        "note": "没有提供的经历、时间和数据不会被编造；缺失项会列出来请你补充。"
       }
     },
     "analyze": {
@@ -992,7 +1046,10 @@
     "backup": {
       "configured": "已备份",
       "notConfigured": "未备份",
-      "clickToConfigure": "点击前往设置"
+      "clickToConfigure": "点击前往设置",
+      "desktopSaved": "已本地保存",
+      "desktopSavedHint": "这份简历保存在本机数据目录，修改会自动保存到磁盘，不依赖浏览器目录授权。",
+      "desktopSettingsHint": "点击查看数据存储位置"
     }
   },
   "aiPolishDialog": {

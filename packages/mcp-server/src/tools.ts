@@ -322,6 +322,40 @@ export const registerTools = (server: McpServer, service: ResumeService) => {
   );
 
   server.registerTool(
+    "create_resume_variant",
+    {
+      title: "Create a tailored resume variant",
+      description:
+        "Duplicate an existing resume into a new document for a specific job. The new resume keeps the candidate's personal information, profile photo, certificate images, custom sections and layout, gets a new UUID at revision 0, links to the source via sourceResumeId and starts with an empty analysis history. The original resume is never modified. Profile photo and certificate images are preserved in local storage but omitted from the response. Output language is not changed. Typical flow: list_resumes, get_resume(source), call create_resume_variant with the job's targetRole and jobDescription, then tailor the new resume with update_resume using the returned revision. Only use facts present in the source resume or explicitly supplied by the user; never invent employers, dates, metrics or contact details, and report job requirements the resume cannot support.",
+      inputSchema: {
+        sourceResumeId: z
+          .string()
+          .min(1)
+          .max(128)
+          .describe("Existing resume ID to copy personal information from"),
+        title: optionalShort(200).describe("Optional title for the new resume"),
+        targetRole: optionalShort(200).describe(
+          "Target role for this application; defaults to the source resume's target role"
+        ),
+        jobDescription: optionalShort(30_000).describe(
+          "Job responsibilities and requirements for this application. The source resume's old JD is always cleared."
+        ),
+        versionName: optionalShort(120).describe(
+          "Optional version label shown in the app; defaults to the target role"
+        )
+      },
+      annotations: MUTATING
+    },
+    async (args) => {
+      try {
+        return success(await service.createResumeVariant(args));
+      } catch (error) {
+        return failure(error);
+      }
+    }
+  );
+
+  server.registerTool(
     "validate_resume",
     {
       title: "Validate a resume",
