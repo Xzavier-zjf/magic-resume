@@ -306,3 +306,82 @@ export const exportToPdf = async ({
     onEnd?.();
   }
 };
+
+export interface ExportToImageOptions {
+  elementId: string;
+  title: string;
+  pagePadding: number;
+  fontFamily?: string;
+  onStart?: () => void;
+  onEnd?: () => void;
+  successMessage?: string;
+  errorMessage?: string;
+}
+
+/**
+ * Renders the resume preview to a single JPG image. This is useful for job
+ * platforms that accept an image resume, and for get_jobs' resume.jpg.
+ */
+export const exportResumeAsImage = async ({
+  elementId,
+  title,
+  pagePadding,
+  fontFamily,
+  onStart,
+  onEnd,
+  successMessage,
+  errorMessage,
+}: ExportToImageOptions) => {
+  onStart?.();
+  let host: HTMLElement | null = null;
+  try {
+    const sourceElement =
+      document.querySelector<HTMLElement>(`#${elementId}`);
+    if (!sourceElement) {
+      throw new Error(`Resume element #${elementId} not found`);
+    }
+    const clonedElement = normalizePdfElementForExport(
+      sourceElement,
+      pagePadding,
+      fontFamily
+    );
+    await optimizeImages(clonedElement);
+    host = createPdfExportHost(clonedElement);
+    await waitForRenderableAssets(clonedElement);
+
+    const { default: html2canvas } = await import("html2canvas");
+    const scale =
+      clonedElement.scrollHeight > 6000
+        ? Math.min(1.5, PDF_EXPORT_CONFIG.CANVAS_SCALE)
+        : PDF_EXPORT_CONFIG.CANVAS_SCALE;
+    const canvas = await html2canvas(clonedElement, {
+      scale,
+      backgroundColor: "#ffffff",
+      useCORS: true,
+      allowTaint: true,
+      logging: false,
+      windowWidth: clonedElement.scrollWidth,
+      windowHeight: clonedElement.scrollHeight,
+    });
+    const blob = await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob(
+        (value) =>
+          value
+            ? resolve(value)
+            : reject(new Error("Unable to encode the resume image.")),
+        "image/jpeg",
+        0.92
+      );
+    });
+    canvas.width = 0;
+    canvas.height = 0;
+    downloadBlob(blob, `${getSafeFileName(title || "resume")}.jpg`);
+    if (successMessage) toast.success(successMessage);
+  } catch (error) {
+    console.error("Image export error:", error);
+    if (errorMessage) toast.error(errorMessage);
+  } finally {
+    host?.remove();
+    onEnd?.();
+  }
+};

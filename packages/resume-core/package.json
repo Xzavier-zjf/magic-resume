@@ -1,6 +1,6 @@
 {
   "name": "@magic-resume/core",
-  "version": "2.4.0",
+  "version": "2.5.0",
   "private": true,
   "type": "module",
   "exports": {
@@ -14,6 +14,7 @@
     "./schema": "./src/schema.ts",
     "./repository": "./src/repository.ts",
     "./validation": "./src/validation.ts",
+    "./jobKit": "./src/jobKit.ts",
     "./factory": "./src/factory.ts"
   },
   "dependencies": {

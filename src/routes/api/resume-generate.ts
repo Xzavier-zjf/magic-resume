@@ -10,12 +10,13 @@ import {
   parseAiJsonPayload,
   parseUpstreamAiError
 } from "@/lib/server/ai-json";
+import { normalizeGeneratedJobKit } from "@/lib/jobKit";
 import {
   formatGeminiErrorMessage,
   getGeminiModelInstance
 } from "@/lib/server/gemini";
 
-const buildSystemInstruction = (language: string) => `你是一名资深求职简历顾问。用户提供一个或多个已有简历中的个人事实（baseResume）、额外个人说明（notes），以及目标公司和岗位 JD。请在不虚构事实的前提下，生成一份针对该岗位定制的完整简历。
+const buildSystemInstruction = (language: string) => `你是一名资深求职顾问，负责简历定制、岗位匹配评估和求职沟通文案。用户提供一个或多个已有简历中的个人事实（baseResume）、额外个人说明（notes），以及目标公司和岗位 JD。请在不虚构事实的前提下，生成一份针对该岗位定制的完整简历，以及配套的求职沟通素材。
 
 强约束：
 1. 只能使用 baseResume 和 notes 中明确提供的事实。禁止编造公司、职位、任职时间、学历、学校、证书、技术栈、项目、量化指标或联系方式。
@@ -23,6 +24,8 @@ const buildSystemInstruction = (language: string) => `你是一名资深求职�
 3. 保留 baseResume 中已有的姓名、联系方式、教育和真实经历；除非 notes 提供了更好的表述，否则不要清空这些字段。
 4. 使用 ${language} 输出内容文本。
 5. 只输出一个合法 JSON 对象，不要 Markdown、解释或代码块。
+6. 另外生成岗位匹配评估、首条打招呼语、跟进语和自我介绍，它们同样只能基于 baseResume 和 notes 中的真实事实，不得编造或夸大；不得声称不具备的技能、年限或业绩。greeting 是可直接发送给招聘方的第一条消息，要简短自然、突出与岗位最相关的真实优势；followUp 是对方未回复时的礼貌简短跟进，不要重复首条或施压；selfIntroduction 用 2-4 句概括真实经历与优势。
+7. match.score 是 0-100 的整数，表示当前简历与该 JD 的总体匹配度；verdict 只能为 "strong"（约 80 分及以上）、"possible"（约 60-79 分）或 "weak"（约 60 分以下）。strengths 与 gaps 各给出 1-4 条简洁说明；gaps 指出 JD 要求但当前简历中缺少或不足的方面。
 
 输出结构：
 {
@@ -47,7 +50,16 @@ const buildSystemInstruction = (language: string) => `你是一名资深求职�
   ],
   "skills": ["", ""],
   "selfEvaluation": ["", ""],
-  "missingInformation": ["JD 需要但个人资料中缺少的信息，若没有则为空数组"]
+  "missingInformation": ["JD 需要但个人资料中缺少的信息，若没有则为空数组"],
+  "match": {
+    "score": 0,
+    "verdict": "strong 或 possible 或 weak",
+    "strengths": ["与岗位要求匹配的真实优势"],
+    "gaps": ["JD 要求但当前简历中缺少或不足的方面"]
+  },
+  "greeting": "给招聘方的第一条打招呼消息",
+  "followUp": "对方未回复时的简短跟进消息",
+  "selfIntroduction": "2-4 句真实自我介绍"
 }`;
 
 export const Route = createFileRoute("/api/resume-generate")({
@@ -219,17 +231,21 @@ export const Route = createFileRoute("/api/resume-generate")({
               { status: 502 }
             );
           }
+          const parsedRecord = parsed as Record<string, unknown>;
+          const extras = normalizeGeneratedJobKit(parsedRecord);
           return Response.json({
             ok: true,
             resume: parsed,
-            missingInformation: Array.isArray(
-              (parsed as Record<string, unknown>).missingInformation
-            )
-              ? ((parsed as Record<string, unknown>).missingInformation as unknown[])
+            missingInformation: Array.isArray(parsedRecord.missingInformation)
+              ? (parsedRecord.missingInformation as unknown[])
                   .map((item: unknown) => String(item || "").trim())
                   .filter(Boolean)
                   .slice(0, 20)
-              : []
+              : [],
+            match: extras.match,
+            greeting: extras.greeting,
+            followUp: extras.followUp,
+            selfIntroduction: extras.selfIntroduction
           });
         } catch (error) {
           console.error("Resume generation error:", error);

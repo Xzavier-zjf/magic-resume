@@ -451,7 +451,18 @@ try {
           skills: ["TypeScript", "Node.js"],
           selfEvaluation: ["能够快速定位问题"]
         },
-        missingInformation: ["团队规模"]
+        missingInformation: ["团队规模"],
+        match: {
+          score: 88,
+          verdict: "strong",
+          strengths: ["TypeScript 与 Node.js 经验", "本地优先项目经验"],
+          gaps: ["缺少团队规模与预算数据"]
+        },
+        greeting:
+          "您好，我有后端开发经验，熟悉 TypeScript、Node.js 和本地优先应用，期待与您进一步沟通。",
+        followUp: "您好，想跟进一下这个岗位的招聘进度，方便的话期待您的回复。",
+        selfIntroduction:
+          "我是一名后端工程师，主要使用 TypeScript 和 Node.js，注重可靠交付与用户体验。"
       })
     });
   });
@@ -648,6 +659,16 @@ try {
     .click();
   await page.getByText("定制简历已生成", { exact: true }).waitFor({ timeout: 20_000 });
   await page.getByText("团队规模", { exact: true }).waitFor({ timeout: 10_000 });
+  await page
+    .getByText("AI 岗位匹配评估", { exact: true })
+    .waitFor({ timeout: 10_000 });
+  await page.getByText(/88 \/ 100/).first().waitFor({ timeout: 10_000 });
+  await page
+    .getByText(
+      "您好，我有后端开发经验，熟悉 TypeScript、Node.js 和本地优先应用，期待与您进一步沟通。",
+      { exact: true }
+    )
+    .waitFor({ timeout: 10_000 });
   const clearedForm = await readGenerateForm();
   if (
     clearedForm.company ||
@@ -664,6 +685,38 @@ try {
   ) {
     throw new Error(
       "Screenshot thumbnails were not cleared after a successful generation."
+    );
+  }
+  await page.getByRole("button", { name: "保存到投递看板" }).click();
+  await page
+    .getByRole("button", { name: "查看投递看板" })
+    .waitFor({ timeout: 10_000 });
+  const savedApplication = await page.evaluate(() => {
+    const raw = window.magicResumeDesktop!.getPreference("application-storage");
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return (
+      Object.values(parsed.state?.applications ?? {}).find(
+        (application: any) =>
+          application.company === "示例科技" &&
+          application.position === "高级后端工程师"
+      ) ?? null
+    );
+  });
+  if (
+    !savedApplication ||
+    savedApplication.matchScore !== 88 ||
+    savedApplication.matchVerdict !== "strong" ||
+    typeof savedApplication.resumeId !== "string" ||
+    !savedApplication.greeting?.includes("TypeScript") ||
+    !savedApplication.followUp?.includes("招聘进度") ||
+    !savedApplication.selfIntroduction?.includes("后端工程师") ||
+    savedApplication.status !== "pending"
+  ) {
+    throw new Error(
+      `AI application kit was not saved to the applications board: ${JSON.stringify(
+        savedApplication
+      ).slice(0, 500)}`
     );
   }
   if (
@@ -751,6 +804,34 @@ try {
   }
   console.log("AI tailoring reused identity/media, saved a new resume and kept the source intact.");
 
+  // Export the tailored resume as the image resume used by many job platforms
+  // and by get_jobs (resume.jpg).
+  const jpgPath = join(tempRoot, "resume-export.jpg");
+  await app.evaluate(({ session }, savePath) => {
+    session.defaultSession.on("will-download", (_event, item) => {
+      item.setSavePath(savePath);
+    });
+  }, jpgPath);
+  await page.getByRole("button", { name: "导出", exact: true }).first().click();
+  await page.getByText("图片简历 JPG", { exact: true }).click({ force: true });
+  const jpgBytes = await waitFor(
+    "the JPG image resume download",
+    async () => {
+      try {
+        const buffer = await readFile(jpgPath);
+        return buffer.length > 5000 &&
+          buffer[0] === 0xff &&
+          buffer[1] === 0xd8
+          ? buffer
+          : false;
+      } catch {
+        return false;
+      }
+    },
+    30_000
+  );
+  console.log("JPG image resume exported:", jpgBytes.length);
+
   // The same importer is available on the job analysis page and fills its
   // target role and JD without touching the rest of the form.
   await page.goto(`${new URL(page.url()).origin}/app/dashboard/analyze`, {
@@ -784,6 +865,81 @@ try {
     return role === "数据分析师" && jd === "分析岗位 JD";
   });
   console.log("The analysis page image import filled its target role and JD.");
+
+  // The generated application and its AI materials are visible on the
+  // applications board, and a portable job kit exported by MCP can be imported.
+  const jobKitPath = join(tempRoot, "job-kit.json");
+  await writeFile(
+    jobKitPath,
+    JSON.stringify({
+      kind: "magic-resume-job-kit",
+      schemaVersion: 1,
+      company: "导入公司",
+      position: "AI 工程师",
+      jobDescription: "导入的岗位 JD",
+      jobUrl: "https://example.test/job",
+      greeting: "导入的打招呼语",
+      followUp: "导入的跟进语",
+      selfIntroduction: "导入的自我介绍",
+      matchScore: 77,
+      matchVerdict: "possible",
+      strengths: ["TypeScript"],
+      gaps: ["Kubernetes"],
+      resumeId: variant.id,
+      notes: "来自求职包"
+    })
+  );
+  await page.goto(`${new URL(page.url()).origin}/app/dashboard/applications`, {
+    waitUntil: "domcontentloaded",
+    timeout: 45_000
+  });
+  await page
+    .getByRole("heading", { name: "投递看板", exact: true })
+    .waitFor({ timeout: 30_000 });
+  await page.getByText("示例科技", { exact: true }).first().waitFor({ timeout: 15_000 });
+  await page.getByText("AI 匹配 88 分", { exact: true }).first().waitFor({ timeout: 10_000 });
+  await page
+    .locator('input[type="file"][accept=".json,application/json"]')
+    .setInputFiles(jobKitPath);
+  await page.getByText("导入公司", { exact: true }).first().waitFor({ timeout: 15_000 });
+  await page
+    .getByText("导入的打招呼语", { exact: true })
+    .first()
+    .waitFor({ timeout: 10_000 });
+  const applications = await page.evaluate(() => {
+    const raw = window.magicResumeDesktop!.getPreference("application-storage");
+    return raw ? Object.values(JSON.parse(raw).state?.applications ?? {}) : [];
+  });
+  const generatedApplication = (applications as any[]).find(
+    (item) => item.company === "示例科技"
+  );
+  const importedApplication = (applications as any[]).find(
+    (item) => item.company === "导入公司"
+  );
+  if (
+    !generatedApplication ||
+    generatedApplication.matchScore !== 88 ||
+    generatedApplication.matchVerdict !== "strong" ||
+    !generatedApplication.greeting?.includes("TypeScript") ||
+    typeof generatedApplication.resumeId !== "string"
+  ) {
+    throw new Error("Generated AI application record was not saved to the board.");
+  }
+  if (
+    !importedApplication ||
+    importedApplication.matchScore !== 77 ||
+    importedApplication.matchVerdict !== "possible" ||
+    importedApplication.greeting !== "导入的打招呼语" ||
+    importedApplication.followUp !== "导入的跟进语" ||
+    importedApplication.selfIntroduction !== "导入的自我介绍" ||
+    importedApplication.resumeId !== variant.id ||
+    importedApplication.jobUrl !== "https://example.test/job"
+  ) {
+    throw new Error("Imported job kit was not linked and saved correctly.");
+  }
+  console.log(
+    "AI application materials and an imported MCP job kit are shown on the applications board."
+  );
 
   const filteredErrors = rendererErrors.filter(
     (message) =>

@@ -346,7 +346,7 @@
       },
       "actions": {
         "generate": "Generate tailored resume",
-        "generating": "Tailoring your resume…"
+        "generating": "Building resume and application kit…"
       },
       "toast": {
         "required": "Please fill in the target role and job requirements (JD)",
@@ -365,15 +365,34 @@
       },
       "result": {
         "title": "Tailored resume created",
-        "description": "The new version was saved as a separate resume and the original was not changed. Review the missing details below and add only real facts.",
+        "description": "The new version was saved as a separate resume and the original was not changed. AI also prepared a job match assessment and outreach materials; verify and add only real facts before sending them.",
         "missingTitle": "Real information you need to add",
-        "open": "Continue editing"
+        "open": "Continue editing",
+        "matchTitle": "AI job match assessment",
+        "verdict": {
+          "strong": "Strong match",
+          "possible": "Possible match",
+          "weak": "Low match"
+        },
+        "strengthsTitle": "Matched strengths",
+        "gapsTitle": "Gaps and risks",
+        "greetingTitle": "Opening message",
+        "followUpTitle": "Follow-up message",
+        "selfIntroductionTitle": "Self-introduction",
+        "copy": "Copy",
+        "copied": "Copied",
+        "copyFailed": "Copy failed; select the text and copy manually",
+        "saveApplication": "Save to applications",
+        "savedApplication": "Saved to applications",
+        "viewApplications": "Open applications",
+        "unnamedCompany": "Unnamed company",
+        "savedToast": "Saved to applications; you can keep editing the greeting and follow-up notes"
       },
       "tips": {
         "title": "How to tailor it quickly",
         "step1": "Pick an existing resume to reuse your name, contact details, photo and experience. First time here? Paste your real experience in the notes instead.",
         "step2": "Copy the responsibilities and requirements from the job posting and paste them into the job requirements field.",
-        "step3": "Click generate. AI adjusts emphasis and wording for the role and saves a new version without changing the original.",
+        "step3": "Click generate. AI assesses the match, adjusts the resume emphasis and wording for the role, creates an opening message, follow-up and self-introduction, and saves a new version without changing the original.",
         "note": "AI will not invent experience, dates or metrics you did not provide. Missing items are listed for you to fill in."
       }
     },
@@ -449,7 +468,8 @@
       "title": "Applications",
       "description": "Track company, role, JD, status, and linked resume version. Everything stays in local storage.",
       "actions": {
-        "add": "Add Application"
+        "add": "Add Application",
+        "importKit": "Import job kit"
       },
       "status": {
         "all": "All",
@@ -474,14 +494,24 @@
         "noResume": "No linked resume",
         "appliedAt": "Applied Date",
         "interviewAt": "Interview Date",
+        "jobUrl": "Job URL",
         "jobDescription": "Job Description",
-        "notes": "Notes"
+        "notes": "Notes",
+        "greeting": "Opening message",
+        "followUp": "Follow-up message",
+        "selfIntroduction": "Self-introduction",
+        "matchScore": "AI match score",
+        "aiMaterials": "AI application materials"
       },
       "placeholders": {
         "company": "e.g. Example Tech",
         "position": "e.g. QA Engineer",
+        "jobUrl": "https://...",
         "jobDescription": "Paste the JD for later role analysis and version creation.",
-        "notes": "Track source, interview feedback, todos, and follow-up notes."
+        "notes": "Track source, interview feedback, todos, and follow-up notes.",
+        "greeting": "The first message to a recruiter, ready to copy and send.",
+        "followUp": "A short follow-up message when the recruiter has not replied.",
+        "selfIntroduction": "A short self-introduction for job platforms or for use with get_jobs."
       },
       "dialog": {
         "createTitle": "Add Application",
@@ -495,8 +525,15 @@
         "required": "Please enter company and position",
         "created": "Application record added",
         "updated": "Application record updated",
-        "deleted": "Application record deleted"
-      }
+        "deleted": "Application record deleted",
+        "importSuccess": "Job kit imported and added to applications",
+        "importFailed": "Import failed: choose a Magic Resume job kit JSON file",
+        "importMissingResume": "Job kit imported; its linked resume is not in this resume list, so the link was cleared"
+      },
+      "copy": "Copy",
+      "copied": "Copied",
+      "copyFailed": "Copy failed; select the text and copy manually",
+      "match": "AI match {score}"
     },
     "templates": {
       "title": "Templates",
@@ -550,6 +587,7 @@
       "printDesc": "Save via system print dialog. Use as a fallback or for custom margins.",
       "jsonDesc": "Export your resume data as JSON to backup or transfer between devices.",
       "markdownDesc": "Convert to plain Markdown text for easy sharing with AI models.",
+      "jpgDesc": "Export a JPG image resume for job platforms or for get_jobs (save it as resume.jpg).",
       "privacyNotice": "Magic Resume promise never to collect, upload, or store any of your resume data. Your privacy is fully protected."
     },
     "button": {
@@ -557,9 +595,11 @@
       "exportPdf": "Export PDF (Server)",
       "exportJson": "Export JSON Config",
       "exportMarkdown": "Export Markdown",
+      "exportJpg": "Image resume JPG",
       "exporting": "Exporting...",
       "exportingJson": "Exporting...",
       "exportingMarkdown": "Exporting...",
+      "exportingJpg": "Exporting...",
       "print": "Browser Print"
     },
     "toast": {
@@ -569,7 +609,9 @@
       "jsonSuccess": "Configuration exported successfully",
       "jsonError": "Configuration export failed",
       "markdownSuccess": "Markdown exported successfully",
-      "markdownError": "Markdown export failed"
+      "markdownError": "Markdown export failed",
+      "jpgSuccess": "Image resume exported successfully",
+      "jpgError": "Image resume export failed"
     }
   },
   "previewDock": {

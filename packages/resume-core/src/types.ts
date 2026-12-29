@@ -174,9 +174,20 @@ export interface ApplicationRecord {
   appliedAt?: string;
   interviewAt?: string;
   notes?: string;
+  jobUrl?: string;
+  matchScore?: number;
+  matchVerdict?: JobMatchVerdict;
+  strengths?: string[];
+  gaps?: string[];
+  greeting?: string;
+  followUp?: string;
+  selfIntroduction?: string;
+  source?: string;
   createdAt: string;
   updatedAt: string;
 }
+
+export type JobMatchVerdict = "strong" | "possible" | "weak";
 
 export interface TargetRolePreset {
   id: string;

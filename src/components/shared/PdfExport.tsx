@@ -1,9 +1,20 @@
 import React, { useState } from "react";
 import { useTranslations } from "@/i18n/compat/client";
-import { Download, Loader2, ChevronDown, ShieldCheck } from "lucide-react";
+import {
+  Download,
+  FileImage,
+  Loader2,
+  ChevronDown,
+  ShieldCheck,
+} from "lucide-react";
 import { useResumeStore } from "@/store/useResumeStore";
 import { Button } from "@/components/ui/button";
-import { exportResumeAsJson, exportResumeAsMarkdown, exportToPdf } from "@/utils/export";
+import {
+  exportResumeAsImage,
+  exportResumeAsJson,
+  exportResumeAsMarkdown,
+  exportToPdf,
+} from "@/utils/export";
 import { exportResumeToBrowserPrint } from "@/utils/print";
 import { cn } from "@/lib/utils";
 import {
@@ -79,12 +90,29 @@ const ExportCard = ({
   );
 };
 
+const JpgExportIcon = ({
+  className,
+}: {
+  className?: string;
+  isLoading?: boolean;
+}) => (
+  <div
+    className={cn(
+      "flex items-center justify-center rounded-[28px] bg-amber-100 dark:bg-amber-900/30",
+      className
+    )}
+  >
+    <FileImage className="h-3/4 w-3/4 text-amber-600 dark:text-amber-300" />
+  </div>
+);
+
 const PdfExport = ({ children }: { children?: React.ReactNode }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [isPrinting, setIsPrinting] = useState(false);
   const [isExportingJson, setIsExportingJson] = useState(false);
   const [isExportingMarkdown, setIsExportingMarkdown] = useState(false);
+  const [isExportingJpg, setIsExportingJpg] = useState(false);
   const { activeResume } = useResumeStore();
   const { globalSettings = {}, title } = activeResume || {};
   const t = useTranslations("pdfExport");
@@ -157,14 +185,34 @@ const PdfExport = ({ children }: { children?: React.ReactNode }) => {
     }
   };
 
-  const isLoading = isExporting || isExportingJson || isExportingMarkdown || isPrinting;
+  const handleJpgExport = async () => {
+    await exportResumeAsImage({
+      elementId: "resume-preview",
+      title: title || "resume",
+      pagePadding: globalSettings?.pagePadding || 0,
+      fontFamily: globalSettings?.fontFamily,
+      onStart: () => setIsExportingJpg(true),
+      onEnd: () => setIsExportingJpg(false),
+      successMessage: t("toast.jpgSuccess"),
+      errorMessage: t("toast.jpgError"),
+    });
+  };
+
+  const isLoading =
+    isExporting ||
+    isExportingJson ||
+    isExportingMarkdown ||
+    isExportingJpg ||
+    isPrinting;
   const loadingText = isExporting
     ? t("button.exporting")
     : isExportingJson
       ? t("button.exportingJson")
-      : isExportingMarkdown
-        ? t("button.exportingMarkdown")
-        : isPrinting
+        : isExportingMarkdown
+          ? t("button.exportingMarkdown")
+          : isExportingJpg
+            ? t("button.exportingJpg")
+          : isPrinting
           ? t("button.exporting")
           : "";
 
@@ -231,6 +279,15 @@ const PdfExport = ({ children }: { children?: React.ReactNode }) => {
               onClick={handlePrint}
               bgGradientClass="from-sky-500/10 dark:from-sky-500/20"
               hoverBorderClass="hover:border-sky-500/40 hover:ring-1 hover:ring-sky-500/20"
+            />
+            <ExportCard
+              icon={JpgExportIcon}
+              title={t("button.exportJpg")}
+              description={t("modal.jpgDesc")}
+              isLoading={isExportingJpg}
+              onClick={() => void handleJpgExport()}
+              bgGradientClass="from-amber-500/10 dark:from-amber-500/20"
+              hoverBorderClass="hover:border-amber-500/40 hover:ring-1 hover:ring-amber-500/20"
             />
             <ExportCard
               icon={JsonGlassIcon}

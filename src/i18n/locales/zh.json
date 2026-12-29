@@ -347,7 +347,7 @@
       },
       "actions": {
         "generate": "AI 生成定制简历",
-        "generating": "AI 正在定制简历…"
+        "generating": "AI 正在生成简历与求职方案…"
       },
       "toast": {
         "required": "请填写目标岗位和招聘要求（JD）",
@@ -366,15 +366,34 @@
       },
       "result": {
         "title": "定制简历已生成",
-        "description": "新版本已保存为独立简历，原简历没有改动。请查看以下缺失信息并补充真实内容。",
+        "description": "新版本已保存为独立简历，原简历没有改动。AI 同时生成了岗位匹配评估和求职沟通素材；缺失或不确定的信息请核实后补充。",
         "missingTitle": "需要你补充的真实信息",
-        "open": "继续编辑简历"
+        "open": "继续编辑简历",
+        "matchTitle": "AI 岗位匹配评估",
+        "verdict": {
+          "strong": "匹配度高",
+          "possible": "基本匹配",
+          "weak": "匹配度较低"
+        },
+        "strengthsTitle": "匹配优势",
+        "gapsTitle": "差距与风险",
+        "greetingTitle": "第一条打招呼语",
+        "followUpTitle": "未回复时的跟进语",
+        "selfIntroductionTitle": "自我介绍",
+        "copy": "复制",
+        "copied": "已复制",
+        "copyFailed": "复制失败，请手动选择文本复制",
+        "saveApplication": "保存到投递看板",
+        "savedApplication": "已保存到投递看板",
+        "viewApplications": "查看投递看板",
+        "unnamedCompany": "未填写公司",
+        "savedToast": "已保存到投递看板，可继续编辑打招呼语和跟进记录"
       },
       "tips": {
         "title": "如何快速生成",
         "step1": "选择一份已有简历复用姓名、联系方式、头像和经历；第一次使用没有简历，也可以直接在补充说明中粘贴真实经历。",
         "step2": "从 BOSS 直聘、智联招聘等平台复制岗位职责与任职要求，填到招聘要求里。",
-        "step3": "点击生成，AI 会按岗位调整重点和措辞，另存为新版本；原简历不会被修改。",
+        "step3": "点击生成，AI 会评估岗位匹配度、按岗位调整简历重点，并生成打招呼语、跟进语和自我介绍，另存为新版本；原简历不会被修改。",
         "note": "没有提供的经历、时间和数据不会被编造；缺失项会列出来请你补充。"
       }
     },
@@ -450,7 +469,8 @@
       "title": "投递看板",
       "description": "记录公司、岗位、JD、投递状态和关联简历版本，所有数据保存在本地。",
       "actions": {
-        "add": "新增投递"
+        "add": "新增投递",
+        "importKit": "导入求职包"
       },
       "status": {
         "all": "全部",
@@ -475,14 +495,24 @@
         "noResume": "不关联简历",
         "appliedAt": "投递日期",
         "interviewAt": "面试日期",
+        "jobUrl": "岗位链接",
         "jobDescription": "岗位 JD",
-        "notes": "备注"
+        "notes": "备注",
+        "greeting": "打招呼语",
+        "followUp": "跟进语",
+        "selfIntroduction": "自我介绍",
+        "matchScore": "AI 匹配评分",
+        "aiMaterials": "AI 求职素材"
       },
       "placeholders": {
         "company": "例如：某科技有限公司",
         "position": "例如：测试工程师",
+        "jobUrl": "https://...",
         "jobDescription": "粘贴 JD，后续可用于岗位分析和版本创建。",
-        "notes": "记录投递渠道、面试反馈、待办事项等。"
+        "notes": "记录投递渠道、面试反馈、待办事项等。",
+        "greeting": "给招聘方的第一条打招呼消息，可直接复制发送。",
+        "followUp": "对方未回复时的简短跟进消息。",
+        "selfIntroduction": "简短自我介绍，可粘贴到招聘平台或配合 get_jobs 使用。"
       },
       "dialog": {
         "createTitle": "新增投递记录",
@@ -496,8 +526,15 @@
         "required": "请填写公司和岗位",
         "created": "投递记录已新增",
         "updated": "投递记录已更新",
-        "deleted": "投递记录已删除"
-      }
+        "deleted": "投递记录已删除",
+        "importSuccess": "求职包已导入并添加到投递看板",
+        "importFailed": "导入失败：请选择 Magic Resume 求职包 JSON 文件",
+        "importMissingResume": "求职包已导入；其中关联的简历不在当前简历列表中，已取消关联"
+      },
+      "copy": "复制",
+      "copied": "已复制",
+      "copyFailed": "复制失败，请手动选择文本复制",
+      "match": "AI 匹配 {score} 分"
     },
     "templates": {
       "title": "模板",
@@ -551,6 +588,7 @@
       "printDesc": "调用系统打印工具另存为 PDF，当主渲染拥堵或需手动干预边距时的备用方案。",
       "jsonDesc": "保存您的配置档案副本。日后更换设备或清理缓存后，可使用此文件一键无损导入恢复进度。",
       "markdownDesc": "转换为极简的文本标记语言文件，方便快速粘贴给各种 AI 模型或是其他文本编辑器。",
+      "jpgDesc": "导出为 JPG 图片简历，适合上传招聘平台或配合 get_jobs 使用（重命名为 resume.jpg）。",
       "privacyNotice": "魔方简历承诺绝不收集、上传或存储您的任何简历数据，您的隐私完全受到保护。"
     },
     "button": {
@@ -558,9 +596,11 @@
       "exportPdf": "PDF",
       "exportJson": "JSON配置",
       "exportMarkdown": "Markdown",
+      "exportJpg": "图片简历 JPG",
       "exporting": "导出中...",
       "exportingJson": "导出中...",
       "exportingMarkdown": "导出中...",
+      "exportingJpg": "导出中...",
       "print": "PDF(备份)"
     },
     "toast": {
@@ -570,7 +610,9 @@
       "jsonSuccess": "配置导出成功",
       "jsonError": "配置导出失败",
       "markdownSuccess": "Markdown 导出成功",
-      "markdownError": "Markdown 导出失败"
+      "markdownError": "Markdown 导出失败",
+      "jpgSuccess": "图片简历导出成功",
+      "jpgError": "图片简历导出失败"
     }
   },
   "workbench": {

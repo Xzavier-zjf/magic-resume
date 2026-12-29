@@ -7,6 +7,7 @@ export * from "./projectLink";
 export * from "./schema";
 export * from "./factory";
 export * from "./importing";
+export * from "./jobKit";
 export * from "./validation";
 export * from "./repository";
 export * from "./errors";

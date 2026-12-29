@@ -7,12 +7,17 @@ import {
   createBlankResume,
   createEntryId,
   isKnownTemplate,
+  JOB_KIT_KIND,
+  JOB_KIT_SCHEMA_VERSION,
   normalizeImportedResume,
+  parseJobKit,
   parseImportedResumeJson,
   validateResume,
   type ResumeData
 } from "@magic-resume/core";
 import { randomUUID } from "node:crypto";
+import { mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 
 type JsonObject = Record<string, unknown>;
 
@@ -304,6 +309,60 @@ export class ResumeService {
 
   async exportResume(id: string, format: "json" | "markdown") {
     return this.repository.exportResume(id, format);
+  }
+
+  /**
+   * Persists an AI-generated application kit (greeting, follow-up and match
+   * summary supplied by the connected Agent) as portable JSON. The same file
+   * can be imported in Magic Resume's Applications page. This server never
+   * calls a model; it only validates and stores verified Agent output.
+   */
+  async exportJobApplicationKit(input: {
+    company: string;
+    position: string;
+    jobDescription?: string;
+    jobUrl?: string;
+    source?: string;
+    greeting?: string;
+    followUp?: string;
+    selfIntroduction?: string;
+    matchScore?: number;
+    matchVerdict?: "strong" | "possible" | "weak";
+    strengths?: string[];
+    gaps?: string[];
+    resumeId?: string;
+    notes?: string;
+  }) {
+    let resumeTitle: string | undefined;
+    if (input.resumeId) {
+      resumeTitle = (await this.repository.get(input.resumeId)).title;
+    }
+    const kit = parseJobKit({
+      kind: JOB_KIT_KIND,
+      schemaVersion: JOB_KIT_SCHEMA_VERSION,
+      generatedAt: new Date().toISOString(),
+      ...input,
+      jobDescription: input.jobDescription ?? ""
+    });
+    const dir = join(this.repository.exportsDir, "job-kits");
+    await mkdir(dir, { recursive: true });
+    const slug =
+      `${kit.company}-${kit.position}`
+        .replace(/[\\/:*?"<>|\u0000-\u001f]/g, "_")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, 60) || "job";
+    const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+    const filePath = join(dir, `${stamp}-${slug}-${randomUUID().slice(0, 8)}.json`);
+    await writeFile(filePath, `${JSON.stringify(kit, null, 2)}\n`, "utf8");
+    return {
+      ok: true,
+      path: filePath,
+      kit,
+      ...(resumeTitle ? { resumeTitle } : {}),
+      nextStep:
+        "Import this JSON in Magic Resume's Applications page via 'Import job kit' to add it to the local tracking board. The linked resume is kept only when a resume with the same ID exists there."
+    };
   }
 }
 

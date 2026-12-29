@@ -409,6 +409,49 @@ export const registerTools = (server: McpServer, service: ResumeService) => {
   );
 
   server.registerTool(
+    "export_job_application_kit",
+    {
+      title: "Export an AI job application kit",
+      description:
+        "Export a portable Magic Resume job kit JSON containing job context plus AI-generated application materials supplied by the connected Agent (this server never calls a model). Use it after tailoring a resume: pass company, position, full jobDescription, optional jobUrl/greeting/followUp/selfIntroduction/matchScore/matchVerdict/strengths/gaps/notes, and optional resumeId (the linked resume must already exist in MCP storage). Write only facts the user supplied or verified; never invent employers, dates, metrics, skills or achievements and never exaggerate. Writes under the MCP data directory's exports/job-kits folder and returns an absolute path. Import that JSON in Magic Resume's Applications page ('Import job kit') to add it to the local board; the resume link is kept only when the same resume ID exists there. No resume media is included in the kit.",
+      inputSchema: {
+        company: shortText(200).min(1).describe("Company name for this application"),
+        position: shortText(200).min(1).describe("Job title / position"),
+        jobDescription: optionalShort(30_000).describe("Full job description used for tailoring"),
+        jobUrl: optionalShort(2_000).describe("Optional job posting URL"),
+        source: optionalShort(200).describe("Optional source label, e.g. BOSS Zhipin"),
+        greeting: optionalShort(4_000).describe(
+          "First message to the recruiter, grounded in verified facts and written by the Agent"
+        ),
+        followUp: optionalShort(4_000).describe(
+          "Short follow-up message when the recruiter has not replied"
+        ),
+        selfIntroduction: optionalShort(4_000).describe(
+          "Short self-introduction for job platforms, grounded in verified facts"
+        ),
+        matchScore: z.number().int().min(0).max(100).optional().describe(
+          "Agent-assessed overall match score from 0 to 100"
+        ),
+        matchVerdict: z.enum(["strong", "possible", "weak"]).optional(),
+        strengths: z.array(shortText(500)).max(20).optional(),
+        gaps: z.array(shortText(500)).max(20).optional(),
+        resumeId: optionalId.describe(
+          "Optional resume ID from MCP storage; typically the tailored variant to use for this application"
+        ),
+        notes: optionalShort(4_000).describe("Optional application notes")
+      },
+      annotations: MUTATING
+    },
+    async (args) => {
+      try {
+        return success(await service.exportJobApplicationKit(args));
+      } catch (error) {
+        return failure(error);
+      }
+    }
+  );
+
+  server.registerTool(
     "export_resume",
     {
       title: "Export a resume",

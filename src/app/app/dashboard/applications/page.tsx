@@ -1,13 +1,17 @@
-import { FormEvent, useMemo, useState } from "react";
+import { ChangeEvent, FormEvent, useMemo, useRef, useState } from "react";
 import {
   BriefcaseBusiness,
   CalendarClock,
+  Check,
+  Copy,
   FileText,
   Filter,
   Pencil,
   Plus,
   Trash2,
+  Upload,
 } from "lucide-react";
+import { parseJobKit } from "@magic-resume/core/jobKit";
 import { toast } from "sonner";
 import { useTranslations } from "@/i18n/compat/client";
 import { Badge } from "@/components/ui/badge";
@@ -43,6 +47,7 @@ import {
 } from "@/store/useApplicationStore";
 import { useResumeStore } from "@/store/useResumeStore";
 import { ApplicationRecord, ApplicationStatus } from "@/types/resume";
+import { copyTextToClipboard } from "@/utils/clipboard";
 
 type FilterStatus = ApplicationStatus | "all";
 
@@ -55,6 +60,10 @@ type ApplicationFormState = {
   interviewAt: string;
   jobDescription: string;
   notes: string;
+  jobUrl: string;
+  greeting: string;
+  followUp: string;
+  selfIntroduction: string;
 };
 
 const statusTone: Record<ApplicationStatus, string> = {
@@ -82,6 +91,10 @@ const createEmptyForm = (): ApplicationFormState => ({
   interviewAt: "",
   jobDescription: "",
   notes: "",
+  jobUrl: "",
+  greeting: "",
+  followUp: "",
+  selfIntroduction: "",
 });
 
 const formFromRecord = (record: ApplicationRecord): ApplicationFormState => ({
@@ -93,6 +106,10 @@ const formFromRecord = (record: ApplicationRecord): ApplicationFormState => ({
   interviewAt: record.interviewAt || "",
   jobDescription: record.jobDescription,
   notes: record.notes || "",
+  jobUrl: record.jobUrl || "",
+  greeting: record.greeting || "",
+  followUp: record.followUp || "",
+  selfIntroduction: record.selfIntroduction || "",
 });
 
 const ApplicationsPage = () => {
@@ -118,6 +135,8 @@ const ApplicationsPage = () => {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<ApplicationFormState>(createEmptyForm);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const importInputRef = useRef<HTMLInputElement>(null);
 
   const applicationList = useMemo(() => {
     return getApplicationsByStatus(filterStatus);
@@ -168,6 +187,10 @@ const ApplicationsPage = () => {
       interviewAt: form.interviewAt || undefined,
       jobDescription: form.jobDescription.trim(),
       notes: form.notes.trim() || undefined,
+      jobUrl: form.jobUrl.trim() || undefined,
+      greeting: form.greeting.trim() || undefined,
+      followUp: form.followUp.trim() || undefined,
+      selfIntroduction: form.selfIntroduction.trim() || undefined,
     };
 
     if (editingId) {
@@ -179,6 +202,64 @@ const ApplicationsPage = () => {
     }
 
     setDialogOpen(false);
+  };
+
+  const handleImportKit = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    try {
+      if (file.size > 1_000_000) {
+        throw new Error("Job kit file is too large.");
+      }
+      const kit = parseJobKit(await file.text());
+      let linkedResumeId: string | undefined;
+      let missingResume = false;
+      if (kit.resumeId) {
+        if (resumes[kit.resumeId]) {
+          linkedResumeId = kit.resumeId;
+        } else {
+          missingResume = true;
+        }
+      }
+      addApplication({
+        company: kit.company,
+        position: kit.position,
+        jobDescription: kit.jobDescription,
+        status: "pending",
+        resumeId: linkedResumeId,
+        jobUrl: kit.jobUrl,
+        matchScore: kit.matchScore,
+        matchVerdict: kit.matchVerdict,
+        strengths: kit.strengths,
+        gaps: kit.gaps,
+        greeting: kit.greeting,
+        followUp: kit.followUp,
+        selfIntroduction: kit.selfIntroduction,
+        notes: kit.notes,
+        source: kit.source || "job-kit",
+      });
+      toast.success(t("dashboard.applications.toast.importSuccess"));
+      if (missingResume) {
+        toast.info(t("dashboard.applications.toast.importMissingResume"));
+      }
+    } catch (error) {
+      console.error("Job kit import error:", error);
+      toast.error(t("dashboard.applications.toast.importFailed"));
+    }
+  };
+
+  const handleCopyText = async (key: string, text: string) => {
+    const copied = await copyTextToClipboard(text);
+    if (!copied) {
+      toast.error(t("dashboard.applications.copyFailed"));
+      return;
+    }
+    setCopiedKey(key);
+    toast.success(t("dashboard.applications.copied"));
+    window.setTimeout(() => {
+      setCopiedKey((current) => (current === key ? null : current));
+    }, 2000);
   };
 
   const setFormField = <K extends keyof ApplicationFormState>(
@@ -207,10 +288,28 @@ const ApplicationsPage = () => {
               {t("dashboard.applications.description")}
             </p>
           </div>
-          <Button type="button" onClick={openCreateDialog} className="gap-2">
-            <Plus className="h-4 w-4" />
-            {t("dashboard.applications.actions.add")}
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              ref={importInputRef}
+              type="file"
+              accept=".json,application/json"
+              className="hidden"
+              onChange={(event) => void handleImportKit(event)}
+            />
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => importInputRef.current?.click()}
+              className="gap-2"
+            >
+              <Upload className="h-4 w-4" />
+              {t("dashboard.applications.actions.importKit")}
+            </Button>
+            <Button type="button" onClick={openCreateDialog} className="gap-2">
+              <Plus className="h-4 w-4" />
+              {t("dashboard.applications.actions.add")}
+            </Button>
+          </div>
         </div>
 
         <div className="grid gap-3 md:grid-cols-4 xl:grid-cols-8">
@@ -254,6 +353,33 @@ const ApplicationsPage = () => {
                   const resume = application.resumeId
                     ? resumes[application.resumeId]
                     : undefined;
+                  const safeJobUrl =
+                    application.jobUrl &&
+                    /^https?:\/\//i.test(application.jobUrl)
+                      ? application.jobUrl
+                      : undefined;
+                  const aiMaterials = [
+                    {
+                      key: "greeting",
+                      label: t("dashboard.applications.fields.greeting"),
+                      value: application.greeting,
+                    },
+                    {
+                      key: "followUp",
+                      label: t("dashboard.applications.fields.followUp"),
+                      value: application.followUp,
+                    },
+                    {
+                      key: "selfIntroduction",
+                      label: t("dashboard.applications.fields.selfIntroduction"),
+                      value: application.selfIntroduction,
+                    },
+                  ].filter(
+                    (
+                      item
+                    ): item is { key: string; label: string; value: string } =>
+                      Boolean(item.value)
+                  );
 
                   return (
                     <div
@@ -271,10 +397,27 @@ const ApplicationsPage = () => {
                           >
                             {t(`dashboard.applications.status.${application.status}`)}
                           </Badge>
+                          {typeof application.matchScore === "number" && (
+                            <Badge variant="secondary">
+                              {t("dashboard.applications.match", {
+                                score: application.matchScore,
+                              })}
+                            </Badge>
+                          )}
                         </div>
                         <p className="mt-1 text-sm text-muted-foreground">
                           {application.position}
                         </p>
+                        {safeJobUrl && (
+                          <a
+                            href={safeJobUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="mt-1 block truncate text-xs text-primary hover:underline"
+                          >
+                            {safeJobUrl}
+                          </a>
+                        )}
                       </div>
 
                       <div className="flex items-start gap-2 text-sm text-muted-foreground">
@@ -328,8 +471,48 @@ const ApplicationsPage = () => {
                         </Button>
                       </div>
 
-                      {(application.jobDescription || application.notes) && (
-                        <div className="lg:col-span-4 grid gap-2 text-xs leading-5 text-muted-foreground md:grid-cols-2">
+                      {(application.jobDescription ||
+                        application.notes ||
+                        aiMaterials.length > 0) && (
+                        <div className="lg:col-span-4 grid gap-3 text-xs leading-5 text-muted-foreground md:grid-cols-2">
+                          {aiMaterials.map((material) => (
+                            <div
+                              key={material.key}
+                              className="rounded-md border bg-muted/20 p-2.5"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-medium text-foreground">
+                                  {material.label}
+                                </span>
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="ghost"
+                                  className="h-6 gap-1 px-1.5 text-[11px]"
+                                  onClick={() =>
+                                    void handleCopyText(
+                                      `${application.id}:${material.key}`,
+                                      material.value
+                                    )
+                                  }
+                                >
+                                  {copiedKey ===
+                                  `${application.id}:${material.key}` ? (
+                                    <Check className="h-3 w-3" />
+                                  ) : (
+                                    <Copy className="h-3 w-3" />
+                                  )}
+                                  {copiedKey ===
+                                  `${application.id}:${material.key}`
+                                    ? t("dashboard.applications.copied")
+                                    : t("dashboard.applications.copy")}
+                                </Button>
+                              </div>
+                              <p className="mt-1 line-clamp-4 whitespace-pre-wrap">
+                                {material.value}
+                              </p>
+                            </div>
+                          ))}
                           {application.jobDescription && (
                             <p className="line-clamp-3">
                               {application.jobDescription}
@@ -363,7 +546,7 @@ const ApplicationsPage = () => {
         </Card>
 
         <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-          <DialogContent className="sm:max-w-[720px]">
+          <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-[720px]">
             <DialogHeader>
               <DialogTitle>
                 {editingId
@@ -395,6 +578,18 @@ const ApplicationsPage = () => {
                     placeholder={t("dashboard.applications.placeholders.position")}
                   />
                 </div>
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="application-job-url">
+                  {t("dashboard.applications.fields.jobUrl")}
+                </Label>
+                <Input
+                  id="application-job-url"
+                  value={form.jobUrl}
+                  onChange={(event) => setFormField("jobUrl", event.target.value)}
+                  placeholder={t("dashboard.applications.placeholders.jobUrl")}
+                />
               </div>
 
               <div className="grid gap-4 md:grid-cols-2">
@@ -484,6 +679,62 @@ const ApplicationsPage = () => {
                   rows={5}
                   className="resize-none"
                 />
+              </div>
+
+              <div className="space-y-3 rounded-lg border p-3">
+                <p className="text-sm font-medium">
+                  {t("dashboard.applications.fields.aiMaterials")}
+                </p>
+                <div className="space-y-2">
+                  <Label htmlFor="application-greeting">
+                    {t("dashboard.applications.fields.greeting")}
+                  </Label>
+                  <Textarea
+                    id="application-greeting"
+                    value={form.greeting}
+                    onChange={(event) =>
+                      setFormField("greeting", event.target.value)
+                    }
+                    placeholder={t("dashboard.applications.placeholders.greeting")}
+                    rows={3}
+                    maxLength={4000}
+                    className="resize-y"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="application-follow-up">
+                    {t("dashboard.applications.fields.followUp")}
+                  </Label>
+                  <Textarea
+                    id="application-follow-up"
+                    value={form.followUp}
+                    onChange={(event) =>
+                      setFormField("followUp", event.target.value)
+                    }
+                    placeholder={t("dashboard.applications.placeholders.followUp")}
+                    rows={2}
+                    maxLength={4000}
+                    className="resize-y"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="application-self-intro">
+                    {t("dashboard.applications.fields.selfIntroduction")}
+                  </Label>
+                  <Textarea
+                    id="application-self-intro"
+                    value={form.selfIntroduction}
+                    onChange={(event) =>
+                      setFormField("selfIntroduction", event.target.value)
+                    }
+                    placeholder={t(
+                      "dashboard.applications.placeholders.selfIntroduction"
+                    )}
+                    rows={3}
+                    maxLength={4000}
+                    className="resize-y"
+                  />
+                </div>
               </div>
 
               <div className="space-y-2">

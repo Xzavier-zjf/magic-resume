@@ -51,6 +51,7 @@ describe("Magic Resume MCP over stdio", () => {
       [
         "create_resume",
         "create_resume_variant",
+        "export_job_application_kit",
         "export_resume",
         "get_resume",
         "import_resume_json",
@@ -579,5 +580,65 @@ describe("Magic Resume MCP over stdio", () => {
 
     const after = await call("list_resumes");
     expect(after.resumes.length).toBe(before.resumes.length);
+  });
+
+  it("exports an Agent-generated job kit with a verified resume link", async () => {
+    const repo = new ResumeRepository({ dataDir });
+    const resume = await repo.create(
+      createBlankResume({
+        title: "Tailored base",
+        locale: "en",
+        basic: { name: "Ada" }
+      })
+    );
+    const exported = await call("export_job_application_kit", {
+      company: "Acme",
+      position: "Senior Backend Engineer",
+      jobDescription: "Build reliable backend services.",
+      jobUrl: "https://example.test/jobs/1",
+      source: "BOSS Zhipin",
+      greeting: "Hello, I have relevant backend experience.",
+      followUp: "I would be glad to discuss the role further.",
+      selfIntroduction: "I am a backend engineer focused on reliable services.",
+      matchScore: 86,
+      matchVerdict: "strong",
+      strengths: ["TypeScript", "Node.js"],
+      gaps: ["Kubernetes"],
+      resumeId: resume.id,
+      notes: "Referral from a friend"
+    });
+    expect(exported.ok).toBe(true);
+    expect(exported.path.startsWith(resolve(repo.exportsDir, "job-kits"))).toBe(
+      true
+    );
+    expect(exported.kit.kind).toBe("magic-resume-job-kit");
+    expect(exported.resumeTitle).toBe("Tailored base");
+    const kit = JSON.parse(await readFile(exported.path, "utf8"));
+    expect(kit.kind).toBe("magic-resume-job-kit");
+    expect(kit.schemaVersion).toBe(1);
+    expect(kit.company).toBe("Acme");
+    expect(kit.position).toBe("Senior Backend Engineer");
+    expect(kit.jobDescription).toBe("Build reliable backend services.");
+    expect(kit.greeting).toBe("Hello, I have relevant backend experience.");
+    expect(kit.followUp).toBe("I would be glad to discuss the role further.");
+    expect(kit.selfIntroduction).toContain("backend engineer");
+    expect(kit.matchScore).toBe(86);
+    expect(kit.matchVerdict).toBe("strong");
+    expect(kit.strengths).toEqual(["TypeScript", "Node.js"]);
+    expect(kit.gaps).toEqual(["Kubernetes"]);
+    expect(kit.resumeId).toBe(resume.id);
+    expect(kit.notes).toBe("Referral from a friend");
+    expect(typeof kit.generatedAt).toBe("string");
+
+    const missingResume = await client.callTool({
+      name: "export_job_application_kit",
+      arguments: {
+        company: "Acme",
+        position: "Engineer",
+        resumeId: "missing-resume-id"
+      }
+    });
+    expect(missingResume.isError).toBe(true);
+    expect(payload(missingResume).error.code).toBe("NOT_FOUND");
   });
 });
