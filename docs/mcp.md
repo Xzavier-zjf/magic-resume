@@ -39,6 +39,10 @@ The MCP package and the Windows desktop app are distributed and installed separa
 
    > 先用 list_resumes 找到我的基础简历，再根据下面这份招聘要求（JD）调用 create_resume_variant 新建一个岗位定制版本，然后在新版本上用 update_resume 调整经历、项目和技能的侧重点。只使用基础简历和我在下面提供的真实信息，不要编造经历、时间或数据，原简历不要修改。
 
+   If the base resume is not in local MCP storage yet but the user can provide a Magic Resume native JSON export (which contains the profile photo and certificate images), ask the Agent to import it first:
+
+   > 我会发一份 Magic Resume 导出的 JSON。请先调用 import_resume_json，把完整 JSON（不要删除图片字段）作为 content 原样导入，拿到新的简历 id 和 revision；再用 list_resumes/get_resume 核对 basic.hasPhoto、证书数量和个人信息，最后按下面的 JD 调用 create_resume_variant 生成岗位定制版本，只修改新版本文字，不修改原简历。
+
 The server works whether or not the desktop app is running. The desktop app watches only the folder selected in its own settings. **MCP does not read or change the desktop app's custom-directory preference.** To use both tools on the same custom folder, configure that absolute folder separately in both places:
 
 ```powershell
@@ -118,6 +122,7 @@ This repository includes an optional configuration-only bundle at `integrations/
 | `get_resume` | Read the editable content and `revision` of one resume. Profile photos and certificate images are omitted; only `hasPhoto` / `hasImage` flags are returned. |
 | `list_templates` | Return valid template IDs and names. |
 | `create_resume` | Create a blank localized resume with generated UUID, timestamps, revision `0` and standard sections. Optional verified contact/basic fields are accepted. |
+| `import_resume_json` | Import a Magic Resume native JSON export (raw JSON text or a parsed object) as a new local resume. Preserves all text, template, custom fields/sections, global settings, analysis history, and embedded base64 profile photo, `photoConfig` and certificate images. Always assigns a fresh UUID, timestamps and revision `0`, so it never overwrites an existing resume. Returns sanitized metadata (`hasPhoto` / certificate count) and never returns image data. Rejects malformed JSON (`INVALID_INPUT`) and invalid resume schema (`INVALID_RESUME`); maximum 12,000,000 characters. Does not parse PDF/DOCX/image files. |
 | `create_resume_variant` | Copy an existing resume into a new tailored version for a job. Preserves personal information, profile photo, certificate images, custom sections and layout; the copy gets a new ID at revision `0`, sets `sourceResumeId`, accepts `targetRole`/`jobDescription`/`versionName`/`title`, and clears the old analysis history. Media stays on disk and is omitted from the response. The source resume is never modified. |
 | `update_resume` | Apply a partial update using the expected `revision`. See overwrite and conflict rules below. |
 | `validate_resume` | Return structural errors, warnings and informational suggestions. |
@@ -139,14 +144,16 @@ There is intentionally **no delete tool**. PDF and final page-count checks are d
 
 MCP does not call a model itself. The connected Agent does the reasoning and writing. A reliable tailoring flow is:
 
-1. `list_resumes` and `get_resume` on the candidate's base resume. The Agent receives text facts only; photos and certificates are represented by flags.
+1. `list_resumes` and `get_resume` on the candidate's base resume. The Agent receives text facts only; photos and certificates are represented by flags. If the base resume is not in MCP storage yet and the user supplies a native Magic Resume JSON export, call `import_resume_json` with the complete JSON first; it preserves embedded photos and certificates on disk and returns the new resume ID.
 2. `create_resume_variant` with `sourceResumeId`, the job's `targetRole` and the pasted `jobDescription`. This creates a separate resume with the candidate's verified identity, media and layout intact. The original is unchanged. Subsequent `list_resumes` calls show the clone's `versionName` and `sourceResumeId`.
 3. `get_resume` on the new ID, then `update_resume` with the returned revision to reorder and rewrite experience, projects and skills for the job. Keep all facts truthful; list job requirements the resume cannot support instead of inventing them.
 4. `validate_resume` and `export_resume` as usual. Final PDF layout and page count are checked in the desktop app.
 
 If no base resume exists yet, the Agent should first collect the candidate's real details with `create_resume` and `update_resume`, then create a variant for each job posting. Resumes created or changed through MCP are picked up by the desktop app only when both tools intentionally point at the same data directory; MCP never reads the desktop directory preference.
 
-**Job screenshots in MCP workflows:** the web/desktop app can extract a job description from screenshots with the app's configured multimodal model. That recognition feature belongs to the app; MCP tools intentionally do not accept images, call a model or read the app's AI key. If you use an MCP client whose Agent supports image input, attach the job screenshot to the conversation and ask the Agent to extract the company, target role and requirements, then pass that text to `create_resume_variant`/`update_resume`. The Agent remains responsible for only using facts it can verify.
+**Job screenshots in MCP workflows:** the web/desktop app can extract a job description from screenshots with the app's configured multimodal model. That recognition feature belongs to the app; MCP tools intentionally do not call a model or read the app's AI key. If you use an MCP client whose Agent supports image input, attach the job screenshot to the conversation and ask the Agent to extract the company, target role and requirements, then pass that text to `create_resume_variant`/`update_resume`. The Agent remains responsible for only using facts it can verify.
+
+**Importing a resume the user sends:** the lossless MCP import path is a native Magic Resume JSON export (from the desktop app's Export JSON). The Agent reads that JSON file and passes its complete content to `import_resume_json`; base64 profile photo and certificate images travel inside that JSON and are saved locally, then omitted from responses. PDF, DOCX and plain image files are not parsed by MCP: either import them in the desktop app first (PDF import can crop a profile photo with the configured multimodal model), or have the Agent extract only verifiable text and use `create_resume`/`update_resume` (those tools cannot write profile photos or certificate images). If both the desktop app and MCP use the same data directory, imported resumes are immediately visible in the app; MCP still never reads the desktop app's directory preference.
 
 ### Errors
 

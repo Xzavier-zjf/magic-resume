@@ -4,6 +4,7 @@ export type RepositoryErrorCode =
   | "REVISION_CONFLICT"
   | "INVALID_RESUME"
   | "INVALID_ID"
+  | "INVALID_INPUT"
   | "LOCK_TIMEOUT"
   | "IO_ERROR";
 

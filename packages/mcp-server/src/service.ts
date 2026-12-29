@@ -7,6 +7,8 @@ import {
   createBlankResume,
   createEntryId,
   isKnownTemplate,
+  normalizeImportedResume,
+  parseImportedResumeJson,
   validateResume,
   type ResumeData
 } from "@magic-resume/core";
@@ -178,6 +180,40 @@ export class ResumeService {
       );
     }
     return this.repository.create(resume);
+  }
+
+  /**
+   * Imports a native Magic Resume JSON export. The import always gets a fresh
+   * UUID and revision 0 so it cannot overwrite an existing local resume.
+   * Text, layout and embedded media are all preserved on disk; media is
+   * omitted from the tool response.
+   */
+  async importResumeJson(input: {
+    content: unknown;
+    title?: string;
+    locale?: "zh" | "en";
+  }) {
+    const source = parseImportedResumeJson(input.content);
+    const resume = normalizeImportedResume(source, {
+      title: input.title,
+      locale: input.locale
+    });
+    const created = await this.repository.create(resume);
+    return {
+      ok: true,
+      resume: sanitizeResume(created),
+      sourceDocumentId:
+        typeof source.id === "string" && source.id.trim()
+          ? source.id
+          : undefined,
+      mediaPreserved: {
+        photo: Boolean(created.basic.photo),
+        certificates: created.certificates.filter((item) => Boolean(item.url))
+          .length
+      },
+      nextStep:
+        "Use create_resume_variant with the new resume ID to create a job-specific version that keeps the profile photo, certificates and layout, then tailor text with update_resume."
+    };
   }
 
   /**

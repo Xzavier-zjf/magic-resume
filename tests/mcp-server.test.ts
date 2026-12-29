@@ -53,6 +53,7 @@ describe("Magic Resume MCP over stdio", () => {
         "create_resume_variant",
         "export_resume",
         "get_resume",
+        "import_resume_json",
         "list_resumes",
         "list_templates",
         "update_resume",
@@ -399,5 +400,184 @@ describe("Magic Resume MCP over stdio", () => {
       (item: { id: string }) => item.id === stored.id
     );
     expect(sourceSummary?.sourceResumeId).toBeUndefined();
+  });
+
+  it("imports a native JSON export with its photo, certificates and layout into a new resume", async () => {
+    const repo = new ResumeRepository({ dataDir });
+    const source = createBlankResume({
+      title: "Imported base resume",
+      locale: "en",
+      templateId: "modern",
+      basic: {
+        name: "Ada",
+        email: "ada@example.test",
+        phone: "13800000000",
+        photo: "data:image/png;base64,TOP_SECRET_IMPORT_PHOTO"
+      }
+    });
+    source.targetRole = "Backend Engineer";
+    source.jobDescription = "Old imported JD";
+    source.versionName = "Imported version";
+    source.certificates = [
+      {
+        id: "cert-import",
+        url: "data:image/png;base64,TOP_SECRET_IMPORT_CERT",
+        width: 80
+      }
+    ];
+    source.experience = [
+      {
+        id: "exp-import",
+        company: "Engine Lab",
+        position: "Software Engineer",
+        date: "2022 - Present",
+        details: "<ul><li>Built local-first services.</li></ul>",
+        visible: true
+      }
+    ];
+    source.customData = {
+      portfolio: [
+        {
+          id: "custom-import",
+          title: "Portfolio",
+          subtitle: "",
+          dateRange: "2025",
+          description: "Keep this custom section",
+          visible: true
+        }
+      ]
+    };
+    source.globalSettings = {
+      ...source.globalSettings,
+      themeColor: "#123456",
+      pagePadding: 28
+    };
+    (source as any).analysisHistory = [{ summary: "Existing analysis" }];
+    const stored = await repo.create(source);
+    const exportedText = JSON.stringify(await repo.get(stored.id));
+
+    const imported = await call("import_resume_json", {
+      content: exportedText
+    });
+    expect(imported.ok).toBe(true);
+    expect(imported.resume.id).toMatch(/^[0-9a-f-]{36}$/i);
+    expect(imported.resume.id).not.toBe(stored.id);
+    expect(imported.sourceDocumentId).toBe(stored.id);
+    expect(imported.resume.revision).toBe(0);
+    expect(imported.resume.title).toBe("Imported base resume");
+    expect(imported.resume.targetRole).toBe("Backend Engineer");
+    expect(imported.resume.jobDescription).toBe("Old imported JD");
+    expect(imported.resume.versionName).toBe("Imported version");
+    expect(imported.resume.templateId).toBe("modern");
+    expect(imported.resume.basic.name).toBe("Ada");
+    expect(imported.resume.basic.email).toBe("ada@example.test");
+    expect(imported.resume.basic.photo).toBeUndefined();
+    expect(imported.resume.basic.hasPhoto).toBe(true);
+    expect(imported.resume.certificates[0].id).toBe("cert-import");
+    expect(imported.resume.certificates[0].url).toBeUndefined();
+    expect(imported.resume.certificates[0].hasImage).toBe(true);
+    expect(imported.resume.experience[0].id).toBe("exp-import");
+    expect(imported.resume.customData.portfolio[0].description).toBe(
+      "Keep this custom section"
+    );
+    expect(imported.resume.globalSettings.themeColor).toBe("#123456");
+    expect(imported.resume.analysisHistory).toEqual([
+      { summary: "Existing analysis" }
+    ]);
+    expect(imported.mediaPreserved).toEqual({ photo: true, certificates: 1 });
+    const serialized = JSON.stringify(imported);
+    expect(serialized).not.toContain("TOP_SECRET_IMPORT_PHOTO");
+    expect(serialized).not.toContain("TOP_SECRET_IMPORT_CERT");
+
+    const onDisk = await repo.get(imported.resume.id);
+    expect(onDisk.basic.photo).toBe(
+      "data:image/png;base64,TOP_SECRET_IMPORT_PHOTO"
+    );
+    expect(onDisk.certificates[0].url).toBe(
+      "data:image/png;base64,TOP_SECRET_IMPORT_CERT"
+    );
+    expect(onDisk.templateId).toBe("modern");
+    expect(onDisk.globalSettings.pagePadding).toBe(28);
+    expect(onDisk.menuSections).toEqual(stored.menuSections);
+
+    // The imported copy is immediately usable as a base for a tailored variant.
+    const variant = await call("create_resume_variant", {
+      sourceResumeId: imported.resume.id,
+      targetRole: "Senior Backend Engineer",
+      jobDescription: "Tailored JD"
+    });
+    expect(variant.ok).toBe(true);
+    const variantOnDisk = await repo.get(variant.resume.id);
+    expect(variantOnDisk.basic.photo).toBe(
+      "data:image/png;base64,TOP_SECRET_IMPORT_PHOTO"
+    );
+    expect(variantOnDisk.certificates[0].url).toBe(
+      "data:image/png;base64,TOP_SECRET_IMPORT_CERT"
+    );
+    expect(variantOnDisk.sourceResumeId).toBe(imported.resume.id);
+
+    // A parsed object is accepted too, with a title override.
+    const second = await call("import_resume_json", {
+      content: JSON.parse(exportedText),
+      title: "Ada - imported copy",
+      locale: "en"
+    });
+    expect(second.ok).toBe(true);
+    expect(second.resume.id).not.toBe(imported.resume.id);
+    expect(second.resume.title).toBe("Ada - imported copy");
+    const secondOnDisk = await repo.get(second.resume.id);
+    expect(secondOnDisk.basic.photo).toBe(
+      "data:image/png;base64,TOP_SECRET_IMPORT_PHOTO"
+    );
+
+    // Original resume is unchanged and the updated import keeps its media.
+    const updated = await call("update_resume", {
+      id: imported.resume.id,
+      expectedRevision: 0,
+      patch: { basic: { name: "Ada Imported" } }
+    });
+    expect(updated.ok).toBe(true);
+    expect((await repo.get(imported.resume.id)).basic.photo).toBe(
+      "data:image/png;base64,TOP_SECRET_IMPORT_PHOTO"
+    );
+    const originalOnDisk = await repo.get(stored.id);
+    expect(originalOnDisk.revision).toBe(0);
+    expect(originalOnDisk.basic.name).toBe("Ada");
+    expect(originalOnDisk.certificates[0].url).toBe(
+      "data:image/png;base64,TOP_SECRET_IMPORT_CERT"
+    );
+  });
+
+  it("rejects malformed or structurally invalid JSON imports without writing files", async () => {
+    const before = await call("list_resumes");
+    const invalidJson = await client.callTool({
+      name: "import_resume_json",
+      arguments: { content: "{not valid json" }
+    });
+    expect(invalidJson.isError).toBe(true);
+    expect(payload(invalidJson).error.code).toBe("INVALID_INPUT");
+
+    const notAnObject = await client.callTool({
+      name: "import_resume_json",
+      arguments: { content: "[]" }
+    });
+    expect(notAnObject.isError).toBe(true);
+    expect(payload(notAnObject).error.code).toBe("INVALID_INPUT");
+
+    const invalidSchema = await client.callTool({
+      name: "import_resume_json",
+      arguments: { content: { title: "Broken", basic: { photo: 123 } } }
+    });
+    expect(invalidSchema.isError).toBe(true);
+    const invalidPayload = payload(invalidSchema);
+    expect(invalidPayload.error.code).toBe("INVALID_RESUME");
+    expect(
+      invalidPayload.error.details.issues.some(
+        (issue: { path: string }) => issue.path === "basic.photo"
+      )
+    ).toBe(true);
+
+    const after = await call("list_resumes");
+    expect(after.resumes.length).toBe(before.resumes.length);
   });
 });

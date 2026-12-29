@@ -264,6 +264,39 @@ export const registerTools = (server: McpServer, service: ResumeService) => {
   );
 
   server.registerTool(
+    "import_resume_json",
+    {
+      title: "Import a native resume JSON",
+      description:
+        "Import a native Magic Resume JSON export into local MCP storage. Pass the complete JSON produced by Magic Resume's JSON export (or a repository resume JSON) as content, either as raw JSON text or a parsed object. Do not extract, summarize or rewrite it: the server preserves all text, template, custom fields/sections, global settings and embedded base64 profile photo and certificate images. Each import creates a new independent resume with a fresh UUID and revision 0; existing resumes and the original file are never modified. The response reports media only as presence flags/counts; image data is never returned. This tool does not parse PDF, DOCX or plain image files and cannot import media separately. If the user only has those formats, ask for a native Magic Resume JSON export, or let them import it in the desktop app, or use create_resume/update_resume with text facts extracted by the Agent (profile photo and certificates cannot be written that way). Maximum content size is 12,000,000 characters. Typical flow: import_resume_json, then create_resume_variant with the returned resume ID, targetRole and jobDescription, then get_resume and update_resume on the new variant, then validate_resume.",
+      inputSchema: {
+        content: z
+          .union([z.string(), z.record(z.string(), z.unknown())])
+          .describe(
+            "The complete native Magic Resume JSON export: raw JSON text or a top-level resume object (fields such as id, basic, education, experience, projects, certificates, customData). Do not wrap it or strip images."
+          ),
+        title: optionalShort(200).describe(
+          "Optional title override for the imported copy; otherwise the JSON title is kept"
+        ),
+        locale: z
+          .enum(["zh", "en"])
+          .optional()
+          .describe(
+            "Fallback language for missing defaults; defaults to zh. Existing imported content is never translated."
+          )
+      },
+      annotations: MUTATING
+    },
+    async (args) => {
+      try {
+        return success(await service.importResumeJson(args));
+      } catch (error) {
+        return failure(error);
+      }
+    }
+  );
+
+  server.registerTool(
     "create_resume",
     {
       title: "Create a resume",

@@ -12,7 +12,7 @@ Download the latest installer from:
 2. Verify its SHA-256 with the attached `SHA256SUMS.txt`:
 
    ```powershell
-   Get-FileHash .\Magic-Resume-Setup-2.3.0-x64.exe -Algorithm SHA256
+   Get-FileHash .\Magic-Resume-Setup-2.4.0-x64.exe -Algorithm SHA256
    ```
 
 3. Run the installer. It installs per user (no administrator elevation is requested) and creates a desktop and Start-menu shortcut.
