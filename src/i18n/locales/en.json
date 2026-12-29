@@ -101,6 +101,48 @@
       ]
     }
   },
+  "jobImport": {
+    "action": "Auto-fill from image",
+    "actionBusy": "Recognizing…",
+    "recognizedToast": "Recognition complete",
+    "hint": "JPG, PNG or WebP, up to 3 images. Paste a screenshot or drag it onto the job requirements area. Images are sent only to your configured AI provider for this recognition and are not saved to the resume.",
+    "remove": "Remove this image",
+    "retry": "Recognize again",
+    "clear": "Clear images",
+    "recognizing": "Recognizing job screenshot…",
+    "imageCount": "{count} / {max} selected",
+    "notConfigured": "Configure an AI provider before using image recognition.",
+    "visionRequired": "The current model does not have multimodal support enabled, so it cannot read images. Switch to a vision-capable model or enable “multimodal support” for this model in AI settings.",
+    "goConfigure": "Configure AI",
+    "warnings": {
+      "jdMissing": "No job description (JD) was recognized. Add it manually or try a clearer screenshot."
+    },
+    "fields": {
+      "company": "Target company",
+      "targetRole": "Target role",
+      "jobDescription": "Job requirements / JD"
+    },
+    "notice": {
+      "appliedTitle": "Filled in from the image",
+      "appliedDescription": "Filled in: {fields}. Only empty fields or fields you confirmed replacing were changed; you can keep editing them.",
+      "conflictTitle": "Different content found",
+      "conflictDescription": "These fields already have content and were not overwritten: {fields}. Confirm whether to replace them with the recognized result.",
+      "unchangedTitle": "Recognition complete",
+      "unchangedDescription": "The image content matches the current form; nothing needs to change.",
+      "preview": "View the recognized result",
+      "replace": "Use recognized result",
+      "keep": "Keep current content",
+      "undo": "Undo fill"
+    },
+    "errors": {
+      "tooMany": "You can add up to 3 job screenshots.",
+      "unsupported": "Only JPG, PNG and WebP images are supported.",
+      "tooLarge": "The image is too large. Crop or compress it and try again.",
+      "decodeFailed": "This image could not be read. Try another image.",
+      "failed": "Image recognition failed. Retry or paste the job description manually.",
+      "empty": "No job information was recognized. Try a clearer screenshot or paste it manually."
+    }
+  },
   "dashboard": {
     "sidebar": {
       "appName": "Magic Resume",
@@ -290,7 +332,17 @@
         "jdPlaceholder": "Copy the responsibilities and requirements from the job posting and paste them here",
         "notes": "Additional personal facts and experience",
         "notesPlaceholder": "First time without an old resume? Paste your real experience, skills, education and contact details. With an old resume, add projects, technologies or achievements you want to emphasize.",
-        "privacy": "The text of the selected resume and the job posting are sent to the AI provider you configured. AI will not invent experience, dates or metrics you did not provide; missing information is listed separately."
+        "privacy": "The text of the selected resume and the job posting are sent to the AI provider you configured. Uploaded job screenshots are used only for this recognition and are not saved to resumes or server disk, nor shared with MCP. AI will not invent experience, dates or metrics you did not provide; missing information is listed separately."
+      },
+      "reuse": {
+        "title": "Personal information reused",
+        "photo": "Photo",
+        "experience": "{count} work experiences",
+        "projects": "{count} projects",
+        "certificates": "{count} certificates",
+        "customFields": "{count} custom fields",
+        "customSections": "{count} custom sections",
+        "fallback": "Reuses your name, contact details and template styling"
       },
       "actions": {
         "generate": "Generate tailored resume",

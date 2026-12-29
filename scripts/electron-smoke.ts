@@ -455,6 +455,61 @@ try {
       })
     });
   });
+  let jobImportCalls = 0;
+  let capturedJobImportPayload: any = null;
+  await page.route("**/api/job-description-import", async (route) => {
+    capturedJobImportPayload = route.request().postDataJSON();
+    jobImportCalls += 1;
+    const alternative = jobImportCalls === 2;
+    const analyzeResult = jobImportCalls >= 3;
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        ok: true,
+        result: analyzeResult
+          ? {
+              company: "分析公司",
+              targetRole: "数据分析师",
+              jobDescription: "分析岗位 JD"
+            }
+          : alternative
+          ? {
+              company: "另一家公司",
+              targetRole: "另一个岗位",
+              jobDescription: "识别到的另一份 JD"
+            }
+          : {
+              company: "示例科技",
+              targetRole: "高级后端工程师",
+              jobDescription:
+                "岗位职责：负责后端服务。任职要求：熟悉 TypeScript、Node.js 与分布式系统。"
+            }
+      })
+    });
+  });
+  const readGenerateForm = () =>
+    page.evaluate(() => ({
+      company:
+        (document.querySelector("#generate-company") as HTMLInputElement | null)
+          ?.value ?? "",
+      targetRole:
+        (document.querySelector("#generate-role") as HTMLInputElement | null)
+          ?.value ?? "",
+      jobDescription:
+        (
+          document.querySelector(
+            "#generate-jd"
+          ) as HTMLTextAreaElement | null
+        )?.value ?? "",
+      notes:
+        (
+          document.querySelector(
+            "#generate-notes"
+          ) as HTMLTextAreaElement | null
+        )?.value ?? ""
+    }));
+
   await page.goto(`${new URL(page.url()).origin}/app/dashboard/generate`, {
     waitUntil: "domcontentloaded",
     timeout: 45_000
@@ -464,16 +519,153 @@ try {
     .waitFor({ timeout: 30_000 });
   await page.getByRole("combobox").first().click();
   await page.getByRole("option", { name: "JSON Avatar Import" }).click();
+  await page
+    .getByText("将复用这些个人信息", { exact: true })
+    .waitFor({ timeout: 10_000 });
+  await page.locator("#generate-notes").fill("补充的真实信息");
+
+  const jobImageInput = page.locator(
+    'input[type="file"][accept="image/png,image/jpeg,image/webp"]'
+  );
+  await jobImageInput.setInputFiles(resolve("public/avatar.png"));
+  const imageFilledForm = await waitFor(
+    "JD image recognition to auto-fill the form",
+    async () => {
+      const values = await readGenerateForm();
+      return values.jobDescription.includes("分布式系统") ? values : false;
+    },
+    30_000
+  );
+  if (
+    imageFilledForm.company !== "示例科技" ||
+    imageFilledForm.targetRole !== "高级后端工程师" ||
+    !imageFilledForm.jobDescription.includes("Node.js") ||
+    imageFilledForm.notes !== "补充的真实信息"
+  ) {
+    throw new Error(
+      `JD image auto-fill produced unexpected fields: ${JSON.stringify(imageFilledForm)}`
+    );
+  }
+  if (
+    !capturedJobImportPayload ||
+    capturedJobImportPayload.modelType !== "deepseek" ||
+    capturedJobImportPayload.model !== "deepseek-flash" ||
+    capturedJobImportPayload.apiKey !== aiKeySentinel ||
+    !Array.isArray(capturedJobImportPayload.images) ||
+    capturedJobImportPayload.images.length !== 1 ||
+    !String(capturedJobImportPayload.images[0]).startsWith(
+      "data:image/jpeg;base64,"
+    ) ||
+    JSON.stringify(capturedJobImportPayload).length < 1000
+  ) {
+    throw new Error(
+      `JD image recognition request was unexpected: ${JSON.stringify(
+        capturedJobImportPayload
+      ).slice(0, 300)}`
+    );
+  }
+  await page
+    .getByText("已从图片识别并填入", { exact: true })
+    .first()
+    .waitFor({ timeout: 10_000 });
+
+  // Existing manual content must never be overwritten implicitly.
+  await page.locator("#generate-jd").fill("我手动填写的招聘要求");
+  await jobImageInput.setInputFiles(resolve("public/avatar.png"));
+  await page
+    .getByText("识别到不同内容", { exact: true })
+    .first()
+    .waitFor({ timeout: 20_000 });
+  const conflictForm = await readGenerateForm();
+  if (
+    conflictForm.company !== "示例科技" ||
+    conflictForm.targetRole !== "高级后端工程师" ||
+    conflictForm.jobDescription !== "我手动填写的招聘要求"
+  ) {
+    throw new Error(
+      `JD recognition overwrote manual content without confirmation: ${JSON.stringify(conflictForm)}`
+    );
+  }
+  await page.getByRole("button", { name: "用识别结果替换" }).click();
+  const replacedForm = await waitFor(
+    "the recognized JD to replace the existing content after confirmation",
+    async () => {
+      const values = await readGenerateForm();
+      return values.company === "另一家公司" ? values : false;
+    }
+  );
+  if (
+    replacedForm.targetRole !== "另一个岗位" ||
+    replacedForm.jobDescription !== "识别到的另一份 JD"
+  ) {
+    throw new Error("Confirmed replacement did not apply the recognized fields.");
+  }
+  await page.getByRole("button", { name: "撤销填入" }).click();
+  const restoredForm = await waitFor(
+    "undo to restore the pre-recognition form values",
+    async () => {
+      const values = await readGenerateForm();
+      return values.jobDescription === "我手动填写的招聘要求" ? values : false;
+    }
+  );
+  if (
+    restoredForm.company !== "示例科技" ||
+    restoredForm.targetRole !== "高级后端工程师"
+  ) {
+    throw new Error("Undo did not restore every pre-recognition field.");
+  }
+
   await page.locator("#generate-company").fill("示例科技");
   await page.locator("#generate-role").fill("高级后端工程师");
   await page
     .locator("#generate-jd")
     .fill("岗位职责：负责后端服务。任职要求：熟悉 TypeScript、Node.js 与分布式系统。");
+  const beforeNavigation = await readGenerateForm();
+  await page.getByText("AI服务商", { exact: true }).first().click();
+  await page.waitForURL(/\/app\/dashboard\/ai(?:\/|$)/, { timeout: 15_000 });
+  await page
+    .getByText("AI 定制简历", { exact: true })
+    .first()
+    .click();
+  await page
+    .getByRole("heading", { name: "按招聘要求生成简历" })
+    .waitFor({ timeout: 20_000 });
+  const restoredDraft = await readGenerateForm();
+  if (
+    JSON.stringify(restoredDraft) !== JSON.stringify(beforeNavigation) ||
+    restoredDraft.notes !== "补充的真实信息"
+  ) {
+    throw new Error(
+      `Generate draft did not survive navigating to AI settings: ${JSON.stringify(restoredDraft)}`
+    );
+  }
+  console.log(
+    "JD screenshots auto-filled the form with conflict/undo protection; the draft survived navigation."
+  );
+
   await page
     .getByRole("button", { name: "AI 生成定制简历" })
     .click();
   await page.getByText("定制简历已生成", { exact: true }).waitFor({ timeout: 20_000 });
   await page.getByText("团队规模", { exact: true }).waitFor({ timeout: 10_000 });
+  const clearedForm = await readGenerateForm();
+  if (
+    clearedForm.company ||
+    clearedForm.targetRole ||
+    clearedForm.jobDescription ||
+    clearedForm.notes
+  ) {
+    throw new Error(
+      `Generate form was not cleared after a successful generation: ${JSON.stringify(clearedForm)}`
+    );
+  }
+  if (
+    (await page.getByRole("button", { name: "删除这张图片" }).count()) > 0
+  ) {
+    throw new Error(
+      "Screenshot thumbnails were not cleared after a successful generation."
+    );
+  }
   if (
     !capturedGeneratePayload ||
     capturedGeneratePayload.modelType !== "deepseek" ||
@@ -558,6 +750,40 @@ try {
     throw new Error("Desktop editor still shows the browser backup warning.");
   }
   console.log("AI tailoring reused identity/media, saved a new resume and kept the source intact.");
+
+  // The same importer is available on the job analysis page and fills its
+  // target role and JD without touching the rest of the form.
+  await page.goto(`${new URL(page.url()).origin}/app/dashboard/analyze`, {
+    waitUntil: "domcontentloaded",
+    timeout: 45_000
+  });
+  await page
+    .getByRole("heading", { name: "岗位分析", exact: true })
+    .waitFor({ timeout: 30_000 });
+  await page
+    .locator('input[type="file"][accept="image/png,image/jpeg,image/webp"]')
+    .setInputFiles(resolve("public/avatar.png"));
+  const analyzeRecognition = await waitFor(
+    "image recognition on the job analysis page",
+    async () => {
+      const role = await page.locator("#analyze-target-role").inputValue();
+      if (role === "数据分析师") return { conflict: false };
+      const conflictButton = page.getByRole("button", {
+        name: "用识别结果替换"
+      });
+      return (await conflictButton.count()) > 0 ? { conflict: true } : false;
+    },
+    30_000
+  );
+  if (analyzeRecognition.conflict) {
+    await page.getByRole("button", { name: "用识别结果替换" }).click();
+  }
+  await waitFor("the analysis page to apply the recognized role", async () => {
+    const role = await page.locator("#analyze-target-role").inputValue();
+    const jd = await page.locator("#analyze-jd").inputValue();
+    return role === "数据分析师" && jd === "分析岗位 JD";
+  });
+  console.log("The analysis page image import filled its target role and JD.");
 
   const filteredErrors = rendererErrors.filter(
     (message) =>

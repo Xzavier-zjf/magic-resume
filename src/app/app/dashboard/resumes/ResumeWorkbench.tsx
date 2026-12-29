@@ -17,7 +17,7 @@ import { cn } from "@/lib/utils";
 import { getConfig, getFileHandle } from "@/utils/fileSystem";
 import { useResumeStore } from "@/store/useResumeStore";
 import { useAIConfigStore } from "@/store/useAIConfigStore";
-import { AI_MODEL_CONFIGS } from "@/config/ai";
+import { getSelectedAIRequest } from "@/lib/aiRequest";
 import { DEFAULT_TEMPLATES } from "@/components/templates/registry";
 import { CreateResumeModal } from "./CreateResumeModal";
 import { ImportResumeDialog } from "./ImportResumeDialog";
@@ -49,18 +49,7 @@ export const ResumeWorkbench = () => {
         createResumeVersion,
     } = useResumeStore();
     const {
-        selectedModel,
-        doubaoApiKey,
-        doubaoModelId,
-        deepseekApiKey,
-        deepseekModelId,
-        openaiApiKey,
-        openaiModelId,
-        openaiApiEndpoint,
-        geminiApiKey,
-        geminiModelId,
         getSelectedProviderModel,
-        getSelectedCustomModel,
         isConfigured,
     } = useAIConfigStore();
     const router = useRouter();
@@ -211,44 +200,13 @@ export const ResumeWorkbench = () => {
         }
 
         const providerModel = getSelectedProviderModel();
-        const customModel = getSelectedCustomModel();
 
         if (!providerModel?.supportsVision) {
             toast.error(t("dashboard.resumes.importDialog.visionModelRequired"));
             router.push("/app/dashboard/ai");
             return;
         }
-
-        const config = AI_MODEL_CONFIGS[selectedModel];
-        const fallbackApiKey =
-            selectedModel === "openai"
-                ? openaiApiKey
-                : selectedModel === "gemini"
-                    ? geminiApiKey
-                    : selectedModel === "custom"
-                        ? customModel?.apiKey || ""
-                    : selectedModel === "doubao"
-                        ? doubaoApiKey
-                        : deepseekApiKey;
-        const fallbackModelId =
-            selectedModel === "openai"
-                ? openaiModelId
-                : selectedModel === "gemini"
-                    ? geminiModelId
-                    : selectedModel === "custom"
-                        ? customModel?.modelId || ""
-                    : selectedModel === "doubao"
-                        ? doubaoModelId
-                        : deepseekModelId;
-        const fallbackApiEndpoint =
-            selectedModel === "openai"
-                ? openaiApiEndpoint
-                : selectedModel === "custom"
-                    ? customModel?.apiEndpoint
-                    : undefined;
-        const apiKey = providerModel?.apiKey || fallbackApiKey;
-        const modelId = providerModel?.modelId || fallbackModelId;
-        const apiEndpoint = providerModel?.apiEndpoint || fallbackApiEndpoint;
+        const ai = getSelectedAIRequest();
 
         const pdfPages = await extractImagesFromPdf(file);
         if (pdfPages.length === 0) {
@@ -262,10 +220,10 @@ export const ResumeWorkbench = () => {
             },
             body: JSON.stringify({
                 images: pdfPages.map((page) => page.dataUrl),
-                apiKey,
-                apiEndpoint,
-                model: config.requiresModelId ? modelId : config.defaultModel,
-                modelType: selectedModel,
+                apiKey: ai.apiKey,
+                apiEndpoint: ai.apiEndpoint,
+                model: ai.requestModel,
+                modelType: ai.selectedModel,
                 locale,
             }),
         });

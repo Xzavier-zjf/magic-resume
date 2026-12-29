@@ -114,7 +114,7 @@ This repository includes an optional configuration-only bundle at `integrations/
 
 | Tool | Purpose |
 | --- | --- |
-| `list_resumes` | List stored IDs, titles, templates, revision numbers and timestamps. Also reports unreadable files without modifying them. |
+| `list_resumes` | List stored IDs, titles, templates, revision numbers and timestamps, plus `versionName` and `sourceResumeId` for tailored variants so an Agent can tell a variant from its base resume. Also reports unreadable files without modifying them. |
 | `get_resume` | Read the editable content and `revision` of one resume. Profile photos and certificate images are omitted; only `hasPhoto` / `hasImage` flags are returned. |
 | `list_templates` | Return valid template IDs and names. |
 | `create_resume` | Create a blank localized resume with generated UUID, timestamps, revision `0` and standard sections. Optional verified contact/basic fields are accepted. |
@@ -140,11 +140,13 @@ There is intentionally **no delete tool**. PDF and final page-count checks are d
 MCP does not call a model itself. The connected Agent does the reasoning and writing. A reliable tailoring flow is:
 
 1. `list_resumes` and `get_resume` on the candidate's base resume. The Agent receives text facts only; photos and certificates are represented by flags.
-2. `create_resume_variant` with `sourceResumeId`, the job's `targetRole` and the pasted `jobDescription`. This creates a separate resume with the candidate's verified identity, media and layout intact. The original is unchanged.
+2. `create_resume_variant` with `sourceResumeId`, the job's `targetRole` and the pasted `jobDescription`. This creates a separate resume with the candidate's verified identity, media and layout intact. The original is unchanged. Subsequent `list_resumes` calls show the clone's `versionName` and `sourceResumeId`.
 3. `get_resume` on the new ID, then `update_resume` with the returned revision to reorder and rewrite experience, projects and skills for the job. Keep all facts truthful; list job requirements the resume cannot support instead of inventing them.
 4. `validate_resume` and `export_resume` as usual. Final PDF layout and page count are checked in the desktop app.
 
 If no base resume exists yet, the Agent should first collect the candidate's real details with `create_resume` and `update_resume`, then create a variant for each job posting. Resumes created or changed through MCP are picked up by the desktop app only when both tools intentionally point at the same data directory; MCP never reads the desktop directory preference.
+
+**Job screenshots in MCP workflows:** the web/desktop app can extract a job description from screenshots with the app's configured multimodal model. That recognition feature belongs to the app; MCP tools intentionally do not accept images, call a model or read the app's AI key. If you use an MCP client whose Agent supports image input, attach the job screenshot to the conversation and ask the Agent to extract the company, target role and requirements, then pass that text to `create_resume_variant`/`update_resume`. The Agent remains responsible for only using facts it can verify.
 
 ### Errors
 

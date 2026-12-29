@@ -212,7 +212,7 @@ export const registerTools = (server: McpServer, service: ResumeService) => {
     {
       title: "List resumes",
       description:
-        "List resumes stored in the local Magic Resume data directory. Returns IDs, titles, templates, revision numbers and timestamps. No model call is made and no API key is required.",
+        "List resumes stored in the local Magic Resume data directory. Returns IDs, titles, templates, revision numbers and timestamps, plus versionName and sourceResumeId for tailored variants so you can tell them apart from the base resume. No model call is made and no API key is required.",
       inputSchema: {},
       annotations: READ_ONLY
     },

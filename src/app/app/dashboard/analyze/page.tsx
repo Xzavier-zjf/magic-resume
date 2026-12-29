@@ -31,7 +31,16 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { AI_MODEL_CONFIGS } from "@/config/ai";
+import { JdImageImporter } from "@/components/job-description/JdImageImporter";
+import { JobRecognitionNoticeCard } from "@/components/job-description/JobRecognitionNotice";
+import { useJobImageAutoFill } from "@/hooks/useJobImageAutoFill";
+import { getSelectedAIRequest } from "@/lib/aiRequest";
+import {
+  MAX_JD_CHARS,
+  MAX_JOB_FIELD_CHARS,
+  type JobFieldKey,
+  type JobFieldValues,
+} from "@/lib/jobDescriptionImport";
 import {
   getTargetRoleLabel,
   getTargetRoleValue,
@@ -96,47 +105,7 @@ const findRolePresetId = (role: string, locale: string) => {
   return preset?.id || "custom";
 };
 
-const getConfiguredAIRequest = () => {
-  const state = useAIConfigStore.getState();
-  const selectedModel = state.selectedModel;
-  const config = AI_MODEL_CONFIGS[selectedModel];
-  const providerModel = state.getSelectedProviderModel();
-  const customModel = state.getSelectedCustomModel();
-  const fallbackApiKey =
-    selectedModel === "doubao"
-      ? state.doubaoApiKey
-      : selectedModel === "openai"
-        ? state.openaiApiKey
-        : selectedModel === "gemini"
-          ? state.geminiApiKey
-          : selectedModel === "custom"
-            ? customModel?.apiKey || ""
-            : state.deepseekApiKey;
-  const fallbackModelId =
-    selectedModel === "doubao"
-      ? state.doubaoModelId
-      : selectedModel === "openai"
-        ? state.openaiModelId
-        : selectedModel === "gemini"
-          ? state.geminiModelId
-          : selectedModel === "custom"
-            ? customModel?.modelId || ""
-            : state.deepseekModelId;
-  const fallbackApiEndpoint =
-    selectedModel === "openai"
-      ? state.openaiApiEndpoint
-      : selectedModel === "custom"
-        ? customModel?.apiEndpoint
-        : undefined;
-
-  return {
-    config,
-    selectedModel,
-    apiKey: providerModel?.apiKey || fallbackApiKey,
-    modelId: providerModel?.modelId || fallbackModelId,
-    apiEndpoint: providerModel?.apiEndpoint || fallbackApiEndpoint,
-  };
-};
+const ANALYZE_JOB_FIELDS: JobFieldKey[] = ["targetRole", "jobDescription"];
 
 const AnalyzePage = () => {
   const t = useTranslations();
@@ -163,8 +132,23 @@ const AnalyzePage = () => {
   const [analysis, setAnalysis] = useState<ResumeAnalysis | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [isAiEnhancing, setIsAiEnhancing] = useState(false);
+  const [isRecognizingJd, setIsRecognizingJd] = useState(false);
 
   const selectedResume = selectedResumeId ? resumes[selectedResumeId] : undefined;
+
+  const autoFill = useJobImageAutoFill({
+    values: { company: "", targetRole, jobDescription },
+    applyValues: (values: Partial<JobFieldValues>) => {
+      if (values.targetRole !== undefined) {
+        setTargetRole(values.targetRole);
+        setRolePreset(findRolePresetId(values.targetRole, locale));
+      }
+      if (values.jobDescription !== undefined) {
+        setJobDescription(values.jobDescription);
+      }
+    },
+    fields: ANALYZE_JOB_FIELDS,
+  });
 
   useEffect(() => {
     if (selectedResumeId && resumes[selectedResumeId]) {
@@ -193,7 +177,8 @@ const AnalyzePage = () => {
     setRolePreset(findRolePresetId(nextRole, locale));
     setJobDescription(selectedResume.jobDescription || "");
     setAnalysis(selectedResume.analysisHistory?.[0] || null);
-  }, [locale, selectedResume?.id]);
+    autoFill.reset();
+  }, [autoFill.reset, locale, selectedResume?.id]);
 
   const handleRolePresetChange = (value: string) => {
     setRolePreset(value);
@@ -201,6 +186,7 @@ const AnalyzePage = () => {
     if (nextRole) {
       setTargetRole(nextRole);
     }
+    autoFill.clearNoticeOnManualEdit();
   };
 
   const runAnalysis = async () => {
@@ -235,9 +221,8 @@ const AnalyzePage = () => {
 
     try {
       setIsAiEnhancing(true);
-      const { config, selectedModel, apiKey, modelId, apiEndpoint } =
-        getConfiguredAIRequest();
-      if (!config) {
+      const ai = getSelectedAIRequest();
+      if (!ai.config || !ai.apiKey || !ai.requestModel) {
         throw new Error(t("dashboard.analyze.toast.aiFailed"));
       }
       const response = await fetch("/api/resume-analyze", {
@@ -251,10 +236,10 @@ const AnalyzePage = () => {
           targetRole: role,
           locale,
           baseAnalysis: localAnalysis,
-          apiKey,
-          apiEndpoint,
-          model: config.requiresModelId ? modelId : config.defaultModel,
-          modelType: selectedModel,
+          apiKey: ai.apiKey,
+          apiEndpoint: ai.apiEndpoint,
+          model: ai.requestModel,
+          modelType: ai.selectedModel,
         }),
       });
 
@@ -394,22 +379,48 @@ const AnalyzePage = () => {
                   onChange={(event) => {
                     setTargetRole(event.target.value);
                     setRolePreset("custom");
+                    autoFill.clearNoticeOnManualEdit();
                   }}
                   placeholder={t("dashboard.analyze.form.targetRolePlaceholder")}
+                  maxLength={MAX_JOB_FIELD_CHARS}
                 />
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="analyze-jd">
-                  {t("dashboard.analyze.form.jobDescription")}
-                </Label>
-                <Textarea
-                  id="analyze-jd"
-                  value={jobDescription}
-                  onChange={(event) => setJobDescription(event.target.value)}
-                  placeholder={t("dashboard.analyze.form.jdPlaceholder")}
-                  rows={10}
-                  className="resize-none"
+                <JdImageImporter
+                  label={
+                    <Label htmlFor="analyze-jd">
+                      {t("dashboard.analyze.form.jobDescription")}
+                    </Label>
+                  }
+                  labelExtra={
+                    <span className="text-xs tabular-nums text-muted-foreground">
+                      {jobDescription.length} / {MAX_JD_CHARS}
+                    </span>
+                  }
+                  disabled={isAnalyzing || isAiEnhancing}
+                  onRecognized={autoFill.handleRecognized}
+                  onBusyChange={setIsRecognizingJd}
+                >
+                  <Textarea
+                    id="analyze-jd"
+                    value={jobDescription}
+                    onChange={(event) => {
+                      setJobDescription(event.target.value);
+                      autoFill.clearNoticeOnManualEdit();
+                    }}
+                    placeholder={t("dashboard.analyze.form.jdPlaceholder")}
+                    rows={10}
+                    maxLength={MAX_JD_CHARS}
+                    className="resize-none"
+                  />
+                </JdImageImporter>
+                <JobRecognitionNoticeCard
+                  notice={autoFill.notice}
+                  canUndo={autoFill.canUndo}
+                  onUndo={autoFill.undo}
+                  onReplace={autoFill.replaceWithRecognized}
+                  onKeep={autoFill.keepExisting}
                 />
               </div>
 
@@ -417,7 +428,12 @@ const AnalyzePage = () => {
                 type="button"
                 className="w-full gap-2"
                 onClick={runAnalysis}
-                disabled={isAnalyzing || isAiEnhancing || !selectedResume}
+                disabled={
+                  isAnalyzing ||
+                  isAiEnhancing ||
+                  isRecognizingJd ||
+                  !selectedResume
+                }
               >
                 {(isAnalyzing || isAiEnhancing) && (
                   <Loader2 className="h-4 w-4 animate-spin" />

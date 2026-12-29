@@ -388,5 +388,16 @@ describe("Magic Resume MCP over stdio", () => {
     });
     expect(second.resume.jobDescription).toBeUndefined();
     expect(second.resume.targetRole).toBe("Backend Engineer");
+
+    const listed = await call("list_resumes");
+    const variantSummary = listed.resumes.find(
+      (item: { id: string }) => item.id === variant.resume.id
+    );
+    expect(variantSummary?.versionName).toBe("Senior Backend Engineer");
+    expect(variantSummary?.sourceResumeId).toBe(stored.id);
+    const sourceSummary = listed.resumes.find(
+      (item: { id: string }) => item.id === stored.id
+    );
+    expect(sourceSummary?.sourceResumeId).toBeUndefined();
   });
 });

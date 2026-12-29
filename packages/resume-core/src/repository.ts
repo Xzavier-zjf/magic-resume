@@ -17,6 +17,8 @@ export interface ResumeSummary {
   id: string;
   title: string;
   targetRole?: string;
+  versionName?: string;
+  sourceResumeId?: string;
   templateId?: string | null;
   revision: number;
   updatedAt: string;
@@ -71,6 +73,8 @@ const toSummary = (resume: ResumeData): ResumeSummary => ({
   id: resume.id,
   title: resume.title,
   targetRole: resume.targetRole,
+  versionName: resume.versionName,
+  sourceResumeId: resume.sourceResumeId,
   templateId: resume.templateId,
   revision: resume.revision ?? 0,
   updatedAt: resume.updatedAt,

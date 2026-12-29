@@ -1,76 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { AIModelType, AI_MODEL_CONFIGS } from "@/config/ai";
 import { formatGeminiErrorMessage, getGeminiModelInstance } from "@/lib/server/gemini";
-
-const parseJsonPayload = (content: string) => {
-  const text = content.trim();
-  try {
-    return JSON.parse(text);
-  } catch (error) {}
-
-  const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/i);
-  if (fenced?.[1]) {
-    try {
-      return JSON.parse(fenced[1].trim());
-    } catch (error) {}
-  }
-
-  const objectBlock = text.match(/\{[\s\S]*\}/);
-  if (objectBlock?.[0]) {
-    try {
-      return JSON.parse(objectBlock[0]);
-    } catch (error) {}
-  }
-
-  return null;
-};
-
-const extractBase64Payload = (value: string) => {
-  const matched = value.match(/^data:(.*?);base64,(.*)$/);
-  if (matched) {
-    return {
-      mimeType: matched[1] || "image/jpeg",
-      data: matched[2] || "",
-    };
-  }
-
-  return {
-    mimeType: "image/jpeg",
-    data: value,
-  };
-};
-
-const parseUpstreamError = (raw: string, fallback: string) => {
-  if (!raw) return fallback;
-  const text = raw.trim();
-  if (/^<!doctype html/i.test(text) || /^<html/i.test(text)) {
-    const title = text.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1]
-      ?.replace(/\s+/g, " ")
-      .trim();
-    return title
-      ? `AI 服务商网关错误：${title}`
-      : "AI 服务商网关错误，请检查 API Endpoint 是否可用，或稍后重试。";
-  }
-
-  try {
-    const data = JSON.parse(text) as {
-      error?: { message?: string } | string;
-      message?: string;
-    };
-    const message =
-      typeof data.error === "string"
-        ? data.error
-        : data.error?.message || data.message || fallback;
-
-    if (/image_url|vision|multi[-\s]?modal|response_format/i.test(message)) {
-      return `当前模型或服务商不支持 OpenAI Vision 兼容的图片识别请求：${message}`;
-    }
-
-    return message;
-  } catch {
-    return raw;
-  }
-};
+import {
+  extractBase64ImagePayload,
+  parseAiJsonPayload,
+  parseUpstreamAiError,
+} from "@/lib/server/ai-json";
 
 const createImportErrorResponse = (error: string, status = 400) =>
   Response.json({
@@ -173,7 +108,7 @@ export const Route = createFileRoute("/api/resume-import")({
             const geminiModel = model || "gemini-flash-latest";
             const imageParts = Array.isArray(images)
               ? images.map((image) => {
-                  const payload = extractBase64Payload(image);
+                  const payload = extractBase64ImagePayload(image);
                   return {
                     inlineData: {
                       mimeType: payload.mimeType,
@@ -249,7 +184,7 @@ export const Route = createFileRoute("/api/resume-import")({
             const raw = await response.text();
             if (!response.ok) {
               const fallbackMessage = `Upstream API error: ${response.status} ${response.statusText}`;
-              return createImportErrorResponse(parseUpstreamError(raw, fallbackMessage), response.status);
+              return createImportErrorResponse(parseUpstreamAiError(raw, fallbackMessage), response.status);
             }
 
             const data = raw ? JSON.parse(raw) : {};
@@ -260,7 +195,7 @@ export const Route = createFileRoute("/api/resume-import")({
             return createImportErrorResponse("AI did not return structured content", 500);
           }
 
-          const parsedResume = parseJsonPayload(aiContent);
+          const parsedResume = parseAiJsonPayload(aiContent);
           if (!parsedResume) {
             return createImportErrorResponse("Failed to parse AI JSON output", 500);
           }

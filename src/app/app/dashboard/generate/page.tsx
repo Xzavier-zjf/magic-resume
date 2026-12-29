@@ -11,6 +11,8 @@ import {
 import { toast } from "sonner";
 import { useLocale, useTranslations } from "@/i18n/compat/client";
 import { Button } from "@/components/ui/button";
+import { JdImageImporter } from "@/components/job-description/JdImageImporter";
+import { JobRecognitionNoticeCard } from "@/components/job-description/JobRecognitionNotice";
 import {
   Card,
   CardContent,
@@ -29,9 +31,17 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { AI_MODEL_CONFIGS } from "@/config/ai";
+import { useJobImageAutoFill } from "@/hooks/useJobImageAutoFill";
+import { getSelectedAIRequest } from "@/lib/aiRequest";
+import {
+  MAX_JD_CHARS,
+  MAX_JOB_FIELD_CHARS,
+  MAX_NOTES_CHARS,
+  type JobFieldKey,
+} from "@/lib/jobDescriptionImport";
 import { useRouter } from "@/lib/navigation";
 import { useAIConfigStore } from "@/store/useAIConfigStore";
+import { useGenerateDraftStore } from "@/store/useGenerateDraftStore";
 import { useResumeStore } from "@/store/useResumeStore";
 import {
   createResumeAIContext,
@@ -39,48 +49,11 @@ import {
 } from "../resumes/utils";
 
 const NO_BASE = "none";
-
-const getConfiguredAIRequest = () => {
-  const state = useAIConfigStore.getState();
-  const selectedModel = state.selectedModel;
-  const config = AI_MODEL_CONFIGS[selectedModel];
-  const providerModel = state.getSelectedProviderModel();
-  const customModel = state.getSelectedCustomModel();
-  const fallbackApiKey =
-    selectedModel === "doubao"
-      ? state.doubaoApiKey
-      : selectedModel === "openai"
-        ? state.openaiApiKey
-        : selectedModel === "gemini"
-          ? state.geminiApiKey
-          : selectedModel === "custom"
-            ? customModel?.apiKey || ""
-            : state.deepseekApiKey;
-  const fallbackModelId =
-    selectedModel === "doubao"
-      ? state.doubaoModelId
-      : selectedModel === "openai"
-        ? state.openaiModelId
-        : selectedModel === "gemini"
-          ? state.geminiModelId
-          : selectedModel === "custom"
-            ? customModel?.modelId || ""
-            : state.deepseekModelId;
-  const fallbackApiEndpoint =
-    selectedModel === "openai"
-      ? state.openaiApiEndpoint
-      : selectedModel === "custom"
-        ? customModel?.apiEndpoint
-        : undefined;
-
-  return {
-    config,
-    selectedModel,
-    apiKey: providerModel?.apiKey || fallbackApiKey,
-    modelId: providerModel?.modelId || fallbackModelId,
-    apiEndpoint: providerModel?.apiEndpoint || fallbackApiEndpoint,
-  };
-};
+const GENERATE_JOB_FIELDS: JobFieldKey[] = [
+  "company",
+  "targetRole",
+  "jobDescription",
+];
 
 const GeneratePage = () => {
   const t = useTranslations();
@@ -99,16 +72,34 @@ const GeneratePage = () => {
     [resumes]
   );
 
-  const [baseResumeId, setBaseResumeId] = useState("");
-  const [company, setCompany] = useState("");
-  const [targetRole, setTargetRole] = useState("");
-  const [jobDescription, setJobDescription] = useState("");
-  const [notes, setNotes] = useState("");
+  const baseResumeId = useGenerateDraftStore((state) => state.baseResumeId);
+  const company = useGenerateDraftStore((state) => state.company);
+  const targetRole = useGenerateDraftStore((state) => state.targetRole);
+  const jobDescription = useGenerateDraftStore(
+    (state) => state.jobDescription
+  );
+  const notes = useGenerateDraftStore((state) => state.notes);
+  const setField = useGenerateDraftStore((state) => state.setField);
+  const applyFields = useGenerateDraftStore((state) => state.applyFields);
+  const setBaseResumeId = useGenerateDraftStore(
+    (state) => state.setBaseResumeId
+  );
+  const resetFields = useGenerateDraftStore((state) => state.resetFields);
   const [isGenerating, setIsGenerating] = useState(false);
+  const [isRecognizingJd, setIsRecognizingJd] = useState(false);
+  const [importResetToken, setImportResetToken] = useState(0);
   const [result, setResult] = useState<{
     resumeId: string;
     missing: string[];
+    company: string;
+    targetRole: string;
   } | null>(null);
+
+  const autoFill = useJobImageAutoFill({
+    values: { company, targetRole, jobDescription },
+    applyValues: applyFields,
+    fields: GENERATE_JOB_FIELDS,
+  });
 
   useEffect(() => {
     if (baseResumeId === NO_BASE || (baseResumeId && resumes[baseResumeId])) {
@@ -121,7 +112,64 @@ const GeneratePage = () => {
   const selectedResume =
     baseResumeId && baseResumeId !== NO_BASE ? resumes[baseResumeId] : undefined;
 
+  const reuseChips = useMemo(() => {
+    if (!selectedResume) return [];
+    const chips: string[] = [];
+    if (selectedResume.basic?.photo) {
+      chips.push(t("dashboard.generate.reuse.photo"));
+    }
+    const experienceCount = (selectedResume.experience || []).filter(
+      (item) => item.visible !== false
+    ).length;
+    if (experienceCount > 0) {
+      chips.push(
+        t("dashboard.generate.reuse.experience", { count: experienceCount })
+      );
+    }
+    const projectCount = (selectedResume.projects || []).filter(
+      (item) => item.visible !== false
+    ).length;
+    if (projectCount > 0) {
+      chips.push(
+        t("dashboard.generate.reuse.projects", { count: projectCount })
+      );
+    }
+    const certificateCount = (selectedResume.certificates || []).length;
+    if (certificateCount > 0) {
+      chips.push(
+        t("dashboard.generate.reuse.certificates", {
+          count: certificateCount,
+        })
+      );
+    }
+    const customFieldCount = (selectedResume.basic?.customFields || []).filter(
+      (field) => field.visible !== false
+    ).length;
+    if (customFieldCount > 0) {
+      chips.push(
+        t("dashboard.generate.reuse.customFields", {
+          count: customFieldCount,
+        })
+      );
+    }
+    const customSectionCount = Object.values(
+      selectedResume.customData || {}
+    ).filter((items) => (items || []).length > 0).length;
+    if (customSectionCount > 0) {
+      chips.push(
+        t("dashboard.generate.reuse.customSections", {
+          count: customSectionCount,
+        })
+      );
+    }
+    if (chips.length === 0) {
+      chips.push(t("dashboard.generate.reuse.fallback"));
+    }
+    return chips;
+  }, [selectedResume, t]);
+
   const handleGenerate = async () => {
+    if (isGenerating || isRecognizingJd) return;
     const role = targetRole.trim();
     const jd = jobDescription.trim();
     if (!role || !jd) {
@@ -138,9 +186,8 @@ const GeneratePage = () => {
       return;
     }
 
-    const { config, selectedModel, apiKey, modelId, apiEndpoint } =
-      getConfiguredAIRequest();
-    if (!config || !apiKey || !modelId) {
+    const ai = getSelectedAIRequest();
+    if (!ai.config || !ai.apiKey || !ai.requestModel) {
       toast.error(t("dashboard.generate.toast.aiRequired"));
       return;
     }
@@ -152,10 +199,10 @@ const GeneratePage = () => {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          apiKey,
-          apiEndpoint,
-          model: config.requiresModelId ? modelId : config.defaultModel,
-          modelType: selectedModel,
+          apiKey: ai.apiKey,
+          apiEndpoint: ai.apiEndpoint,
+          model: ai.requestModel,
+          modelType: ai.selectedModel,
           baseResume: selectedResume
             ? createResumeAIContext(selectedResume)
             : undefined,
@@ -189,9 +236,18 @@ const GeneratePage = () => {
             .map((item: unknown) => String(item || "").trim())
             .filter(Boolean)
         : [];
+      const resultInfo = {
+        resumeId: newId,
+        missing,
+        company: company.trim(),
+        targetRole: role,
+      };
+      resetFields();
+      autoFill.reset();
+      setImportResetToken((token) => token + 1);
       toast.success(t("dashboard.generate.toast.success"));
       if (missing.length) {
-        setResult({ resumeId: newId, missing });
+        setResult(resultInfo);
         return;
       }
       router.push(`/app/workbench/${newId}`);
@@ -261,6 +317,23 @@ const GeneratePage = () => {
                 <p className="text-xs leading-5 text-muted-foreground">
                   {t("dashboard.generate.form.baseHint")}
                 </p>
+                {selectedResume && (
+                  <div className="rounded-md border bg-muted/30 p-2.5">
+                    <p className="text-xs font-medium">
+                      {t("dashboard.generate.reuse.title")}
+                    </p>
+                    <div className="mt-1.5 flex flex-wrap gap-1.5">
+                      {reuseChips.map((chip) => (
+                        <span
+                          key={chip}
+                          className="rounded-md border bg-background px-2 py-0.5 text-xs text-muted-foreground"
+                        >
+                          {chip}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div className="space-y-2">
@@ -270,8 +343,12 @@ const GeneratePage = () => {
                 <Input
                   id="generate-company"
                   value={company}
-                  onChange={(event) => setCompany(event.target.value)}
+                  onChange={(event) => {
+                    setField("company", event.target.value);
+                    autoFill.clearNoticeOnManualEdit();
+                  }}
                   placeholder={t("dashboard.generate.form.companyPlaceholder")}
+                  maxLength={MAX_JOB_FIELD_CHARS}
                 />
               </div>
 
@@ -282,22 +359,51 @@ const GeneratePage = () => {
                 <Input
                   id="generate-role"
                   value={targetRole}
-                  onChange={(event) => setTargetRole(event.target.value)}
+                  onChange={(event) => {
+                    setField("targetRole", event.target.value);
+                    autoFill.clearNoticeOnManualEdit();
+                  }}
                   placeholder={t("dashboard.generate.form.targetRolePlaceholder")}
+                  maxLength={MAX_JOB_FIELD_CHARS}
                 />
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="generate-jd">
-                  {t("dashboard.generate.form.jobDescription")}
-                </Label>
-                <Textarea
-                  id="generate-jd"
-                  value={jobDescription}
-                  onChange={(event) => setJobDescription(event.target.value)}
-                  placeholder={t("dashboard.generate.form.jdPlaceholder")}
-                  rows={9}
-                  className="resize-none"
+                <JdImageImporter
+                  label={
+                    <Label htmlFor="generate-jd">
+                      {t("dashboard.generate.form.jobDescription")}
+                    </Label>
+                  }
+                  labelExtra={
+                    <span className="text-xs tabular-nums text-muted-foreground">
+                      {jobDescription.length} / {MAX_JD_CHARS}
+                    </span>
+                  }
+                  disabled={isGenerating}
+                  resetToken={importResetToken}
+                  onRecognized={autoFill.handleRecognized}
+                  onBusyChange={setIsRecognizingJd}
+                >
+                  <Textarea
+                    id="generate-jd"
+                    value={jobDescription}
+                    onChange={(event) => {
+                      setField("jobDescription", event.target.value);
+                      autoFill.clearNoticeOnManualEdit();
+                    }}
+                    placeholder={t("dashboard.generate.form.jdPlaceholder")}
+                    rows={9}
+                    maxLength={MAX_JD_CHARS}
+                    className="resize-none"
+                  />
+                </JdImageImporter>
+                <JobRecognitionNoticeCard
+                  notice={autoFill.notice}
+                  canUndo={autoFill.canUndo}
+                  onUndo={autoFill.undo}
+                  onReplace={autoFill.replaceWithRecognized}
+                  onKeep={autoFill.keepExisting}
                 />
               </div>
 
@@ -308,9 +414,10 @@ const GeneratePage = () => {
                 <Textarea
                   id="generate-notes"
                   value={notes}
-                  onChange={(event) => setNotes(event.target.value)}
+                  onChange={(event) => setField("notes", event.target.value)}
                   placeholder={t("dashboard.generate.form.notesPlaceholder")}
                   rows={4}
+                  maxLength={MAX_NOTES_CHARS}
                   className="resize-none"
                 />
               </div>
@@ -323,7 +430,7 @@ const GeneratePage = () => {
                 type="button"
                 className="w-full gap-2"
                 onClick={handleGenerate}
-                disabled={isGenerating}
+                disabled={isGenerating || isRecognizingJd}
               >
                 {isGenerating ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -363,6 +470,13 @@ const GeneratePage = () => {
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">
+                  {(result.company || result.targetRole) && (
+                    <p className="text-sm font-medium">
+                      {[result.company, result.targetRole]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </p>
+                  )}
                   {result.missing.length > 0 && (
                     <div className="space-y-2">
                       <p className="text-sm font-medium">

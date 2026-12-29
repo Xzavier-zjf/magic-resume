@@ -1,38 +1,19 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { AI_MODEL_CONFIGS, type AIModelType } from "@/config/ai";
 import {
+  MAX_GENERATE_BODY_CHARS,
+  MAX_JD_CHARS,
+  MAX_JOB_FIELD_CHARS,
+  MAX_NOTES_CHARS
+} from "@/lib/jobDescriptionImport";
+import {
+  parseAiJsonPayload,
+  parseUpstreamAiError
+} from "@/lib/server/ai-json";
+import {
   formatGeminiErrorMessage,
   getGeminiModelInstance
 } from "@/lib/server/gemini";
-
-const parseJsonPayload = (content: string) => {
-  const text = content.trim().replace(/^```(?:json)?/i, "").replace(/```$/i, "").trim();
-  try {
-    return JSON.parse(text);
-  } catch {}
-  const objectMatch = text.match(/\{[\s\S]*\}/);
-  if (objectMatch?.[0]) {
-    try {
-      return JSON.parse(objectMatch[0]);
-    } catch {}
-  }
-  return null;
-};
-
-const parseUpstreamError = (raw: string, fallback: string) => {
-  const text = raw.trim();
-  if (/^<!doctype html/i.test(text) || /^<html/i.test(text)) return fallback;
-  try {
-    const data = JSON.parse(text) as {
-      error?: { message?: string } | string;
-      message?: string;
-    };
-    if (typeof data.error === "string") return data.error;
-    return data.error?.message || data.message || fallback;
-  } catch {
-    return text || fallback;
-  }
-};
 
 const buildSystemInstruction = (language: string) => `你是一名资深求职简历顾问。用户提供一个或多个已有简历中的个人事实（baseResume）、额外个人说明（notes），以及目标公司和岗位 JD。请在不虚构事实的前提下，生成一份针对该岗位定制的完整简历。
 
@@ -74,7 +55,28 @@ export const Route = createFileRoute("/api/resume-generate")({
     handlers: {
       POST: async ({ request }) => {
         try {
-          const body = await request.json();
+          const rawBody = await request.text();
+          if (rawBody.length > MAX_GENERATE_BODY_CHARS) {
+            return Response.json(
+              { ok: false, error: "提交的内容过长，请精简后再试。" },
+              { status: 413 }
+            );
+          }
+          let body: Record<string, unknown>;
+          try {
+            body = rawBody ? JSON.parse(rawBody) : {};
+          } catch {
+            return Response.json(
+              { ok: false, error: "请求内容不是有效的 JSON。" },
+              { status: 400 }
+            );
+          }
+          if (!body || typeof body !== "object" || Array.isArray(body)) {
+            return Response.json(
+              { ok: false, error: "请求内容不是有效的 JSON。" },
+              { status: 400 }
+            );
+          }
           const {
             apiKey,
             model,
@@ -86,7 +88,7 @@ export const Route = createFileRoute("/api/resume-generate")({
             targetRole,
             jobDescription,
             locale
-          } = body as {
+            } = body as {
             apiKey?: string;
             model?: string;
             modelType?: AIModelType;
@@ -112,6 +114,27 @@ export const Route = createFileRoute("/api/resume-generate")({
           if (!targetRole?.trim() || !jobDescription?.trim()) {
             return Response.json(
               { ok: false, error: "请填写目标岗位和招聘要求（JD）。" },
+              { status: 400 }
+            );
+          }
+          if (
+            targetRole.trim().length > MAX_JOB_FIELD_CHARS ||
+            (company?.trim().length ?? 0) > MAX_JOB_FIELD_CHARS
+          ) {
+            return Response.json(
+              { ok: false, error: "目标公司或目标岗位内容过长，请精简后再试。" },
+              { status: 400 }
+            );
+          }
+          if (jobDescription.trim().length > MAX_JD_CHARS) {
+            return Response.json(
+              { ok: false, error: `招聘要求（JD）最多支持 ${MAX_JD_CHARS} 字。` },
+              { status: 400 }
+            );
+          }
+          if ((notes?.trim().length ?? 0) > MAX_NOTES_CHARS) {
+            return Response.json(
+              { ok: false, error: `补充说明最多支持 ${MAX_NOTES_CHARS} 字。` },
               { status: 400 }
             );
           }
@@ -177,7 +200,7 @@ export const Route = createFileRoute("/api/resume-generate")({
               return Response.json(
                 {
                   ok: false,
-                  error: parseUpstreamError(
+                  error: parseUpstreamAiError(
                     raw,
                     `AI 服务商请求失败：${response.status} ${response.statusText}`
                   )
@@ -189,8 +212,8 @@ export const Route = createFileRoute("/api/resume-generate")({
             aiContent = data?.choices?.[0]?.message?.content || "";
           }
 
-          const parsed = aiContent ? parseJsonPayload(aiContent) : null;
-          if (!parsed || typeof parsed !== "object") {
+          const parsed = aiContent ? parseAiJsonPayload(aiContent) : null;
+          if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
             return Response.json(
               { ok: false, error: "AI 未返回有效的简历 JSON。" },
               { status: 502 }
@@ -199,8 +222,10 @@ export const Route = createFileRoute("/api/resume-generate")({
           return Response.json({
             ok: true,
             resume: parsed,
-            missingInformation: Array.isArray(parsed.missingInformation)
-              ? parsed.missingInformation
+            missingInformation: Array.isArray(
+              (parsed as Record<string, unknown>).missingInformation
+            )
+              ? ((parsed as Record<string, unknown>).missingInformation as unknown[])
                   .map((item: unknown) => String(item || "").trim())
                   .filter(Boolean)
                   .slice(0, 20)

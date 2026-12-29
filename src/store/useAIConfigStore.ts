@@ -3,7 +3,7 @@ import { persist } from "zustand/middleware";
 import { AI_MODEL_CONFIGS, AIModelType, CustomAIModel } from "@/config/ai";
 import { desktopPersistStorage } from "@/lib/desktopPreferenceStorage";
 
-interface AIConfigState {
+export interface AIConfigState {
   selectedModel: AIModelType;
   doubaoApiKey: string;
   doubaoModelId: string;
